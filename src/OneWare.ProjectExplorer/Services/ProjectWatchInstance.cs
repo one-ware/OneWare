@@ -300,7 +300,7 @@ public class ProjectWatchInstance : IDisposable
     {
         var relativePath = SafeRelative(fullPath);
         if (relativePath == null) return;
-        if (!_root.IsPathIncluded(relativePath)) return;
+        if (!_root.IsPathVisible(relativePath)) return;
 
         if (_root.GetLoadedEntry(relativePath) != null) return;
         if (!File.Exists(fullPath) && !Directory.Exists(fullPath)) return;
@@ -392,7 +392,7 @@ public class ProjectWatchInstance : IDisposable
             foreach (var dir in diskDirs)
             {
                 var rel = SafeRelative(dir);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
+                if (rel == null || !_root.IsPathVisible(rel)) continue;
                 if (_root.GetLoadedEntry(rel) == null)
                     _root.AddFolder(rel);
             }
@@ -400,7 +400,7 @@ public class ProjectWatchInstance : IDisposable
             foreach (var file in diskFiles)
             {
                 var rel = SafeRelative(file);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
+                if (rel == null || !_root.IsPathVisible(rel)) continue;
                 if (_root.GetLoadedEntry(rel) == null)
                     _root.AddFile(rel);
             }

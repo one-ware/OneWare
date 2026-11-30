@@ -225,7 +225,10 @@ integration points.
   src/OneWare.Essentials/Models/IProjectFolder.cs): file or folder entry operations
   like `AddFile`, `GetEntry`, `GetFiles`, and `GetDirectories`.
 - `IProjectRoot` (src/OneWare.Essentials/Models/IProjectRoot.cs): root folder for a project,
-  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic.
+  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic. `IsPathIncluded` decides project
+  membership (used by compilers, search and `GetFiles`), while `IsPathVisible` decides what the
+  explorer shows. With `ShowAllFiles` (the explorer's "Files" mode) every non-hidden file under the
+  root is visible, but membership doesn't change.
 - `IProjectRootWithFile` (src/OneWare.Essentials/Models/IProjectRootWithFile.cs): adds a project
   file path, `UniversalProjectProperties`, and modification tracking.
 - `IPackageState` (src/OneWare.Essentials/Models/IPackageState.cs): package status for the package
@@ -589,7 +592,11 @@ Common extension patterns used across the built-in modules:
 
 - `IExtendedDocument` (src/OneWare.Essentials/ViewModels/IExtendedDocument.cs): dockable documents
   with save/close lifecycle and diagnostic navigation.
-- `IExtendedTool` (src/OneWare.Essentials/ViewModels/IExtendedTool.cs): dockable tools with an icon.
+- `IExtendedTool` (src/OneWare.Essentials/ViewModels/IExtendedTool.cs): dockable tools with an icon. Set
+  `ExtendedTool.HeaderContent` to show custom content (e.g. a mode switch) in the tool header instead of the plain
+  title. A control is shown as is, so set its `DataContext` explicitly. Any other object is resolved through
+  DataTemplates. While the tool is active, the host marks the header with `ContentControl.tool-header-content.active`.
+  The Project Explorer sets its Projects/Files switch this way in `ProjectExplorerModule.Initialize`.
 - `IEditor` (src/OneWare.Essentials/ViewModels/IEditor.cs): editor documents with access to
   `ExtendedTextEditor` and `TextDocument`.
 - `IStreamableDocument` (src/OneWare.Essentials/ViewModels/IStreamableDocument.cs): enable live

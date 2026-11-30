@@ -177,6 +177,13 @@ Docking (`OneWare.Core/Styles/Dock.axaml`): every tool and document dock sits in
 cards. Tool headers have a 25 px surface plus a neutral 1 px separator towards the content (`DockToolChromeHeaderHeight`,
 26 px in total) in both states; while a tool is active its header surface and the surrounding outline
 (`Border.dock-card-header-outline`) use the accent color.
+Tools can replace the header title with their own `ExtendedTool.HeaderContent`. It is hosted in
+`ContentControl.tool-header-content`, which gets the `active` class and the active header foreground while the tool
+is active.
+The Explorer header's segmented switch (styled in `ProjectExplorerHeader.axaml`) uses `ThemeAccentBrush4` over the dark `ThemeControlLowBrush` on the active
+accent header, matching the Explorer's selected-row tint. On an inactive header it keeps the normal track and uses
+`ThemeExplorerInactiveSegmentBrush` for the selected segment (dark: `#3f3f3f`, light: the normal background color).
+This override is specific to the Explorer.
 Document tabs sit above the card on the background; the accent separator forms the card's top edge. Tool and document views therefore need no outer
 border or corner radius of their own, and should not add margins to keep content away from the card edge.
 
@@ -201,6 +208,9 @@ border or corner radius of their own, and should not add margins to keep content
 - `TabStrip`: `pills` (compact rounded tabs that fit a 24 px toolbar, accent tint on the selected one). Put it in a
   `header` next to the toolbar and bind its `SelectedIndex` to a `TabControl` with `no-strip`, which hides the
   control's own tab row and only shows the selected content. The Debugger panel uses this.
+- `SegmentedControl` (`OneWare.Essentials.Controls`): single-choice switch with `SegmentedControlItem`s and an accent
+  selection. Bind `SelectedIndex`. `small` (20 px high, smaller text) fits tool headers and dense toolbars; the
+  Project Explorer header uses it for its Projects/Files switch.
 - `Expander`: `card`. By default it is a flat header row with a rotating chevron and a ghost-button hover, with no padding
   around the content. `card` turns it into a bordered section with a divider between header and content. Set
   `HorizontalContentAlignment="Stretch"` to stretch custom header content (e.g. a trailing badge).

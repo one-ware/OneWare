@@ -133,7 +133,7 @@ public abstract class ProjectViewModelBase : ExtendedTool
 
         foreach (var project in Projects)
         {
-            foreach (var relativePath in project.GetFiles())
+            foreach (var relativePath in GetSearchableFiles(project))
             {
                 if (!relativePath.Contains(searchText, comparison)) continue;
 
@@ -154,10 +154,28 @@ public abstract class ProjectViewModelBase : ExtendedTool
         if (bestProject == null || bestRelativePath == null) return;
 
         var file = bestProject.GetFile(bestRelativePath);
+        if (file == null && bestProject.ShowAllFiles &&
+            File.Exists(Path.Combine(bestProject.RootFolderPath, bestRelativePath)))
+            file = bestProject.AddFile(bestRelativePath);
         if (file == null) return;
 
         ExpandToRoot(file);
         AddToSelection(file);
+    }
+
+    private static IEnumerable<string> GetSearchableFiles(IProjectRoot project)
+    {
+        if (!project.ShowAllFiles) return project.GetFiles();
+
+        var options = new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+            IgnoreInaccessible = true,
+            RecurseSubdirectories = true
+        };
+
+        return Directory.EnumerateFiles(project.RootFolderPath, "*", options)
+            .Select(x => Path.GetRelativePath(project.RootFolderPath, x));
     }
 
     private static int ScoreFileMatch(string relativePath, string searchText)
