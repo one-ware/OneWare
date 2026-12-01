@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -651,6 +652,9 @@ public partial class ChatSessionViewModel : ObservableObject
 
         if (!Messages.OfType<ChatMessageUserViewModel>().Any()) Title = ChatTranscript.BuildChatName(prompt);
 
+        // Text that streamed in before the user sent this must stay above it.
+        if (Dispatcher.UIThread.CheckAccess()) FlushPendingUiWork();
+
         var userMessage = new ChatMessageUserViewModel(prompt);
         ChatMessageAssistantViewModel? assistantMessage = null;
 
@@ -949,7 +953,7 @@ public partial class ChatSessionViewModel : ObservableObject
     /// </param>
     private void FinishTurn(string? model = null)
     {
-        Dispatcher.UIThread.Post(() =>
+        PostOrdered(() =>
         {
             ShowModelOfLastAnswer(model);
 
@@ -1064,6 +1068,130 @@ public partial class ChatSessionViewModel : ObservableObject
         }
     }
 
+    // ── Ordered UI updates ────────────────────────────────────────────────────
+
+    // Streaming deltas arrive per token. Applying each one separately re-renders the whole message (Markdown)
+    // every time and floods the UI thread, so consecutive deltas are merged and applied at most every
+    // DeltaFlushInterval. All other events go through the same queue to keep their order with the text.
+    private static readonly TimeSpan DeltaFlushInterval = TimeSpan.FromMilliseconds(50);
+
+    private readonly Lock _pendingUiLock = new();
+    private readonly List<object> _pendingUiWork = [];
+    private bool _deltaFlushScheduled;
+    private bool _isFlushingUiWork;
+
+    private sealed class PendingDelta(bool isReasoning, string? id, string? agentId)
+    {
+        public bool IsReasoning { get; } = isReasoning;
+        public string? Id { get; } = id;
+        public string? AgentId { get; } = agentId;
+        public StringBuilder Text { get; } = new();
+
+        public bool Matches(bool isReasoning, string? id, string? agentId) =>
+            IsReasoning == isReasoning && Id == id && AgentId == agentId;
+    }
+
+    private void EnqueueDelta(bool isReasoning, string? id, string? agentId, string content)
+    {
+        lock (_pendingUiLock)
+        {
+            // Only merge into deltas queued after the last other event, so nothing overtakes it.
+            PendingDelta? target = null;
+            for (var i = _pendingUiWork.Count - 1; i >= 0 && _pendingUiWork[i] is PendingDelta delta; i--)
+            {
+                if (!delta.Matches(isReasoning, id, agentId)) continue;
+                target = delta;
+                break;
+            }
+
+            if (target == null)
+            {
+                target = new PendingDelta(isReasoning, id, agentId);
+                _pendingUiWork.Add(target);
+            }
+
+            target.Text.Append(content);
+
+            if (_deltaFlushScheduled) return;
+            _deltaFlushScheduled = true;
+        }
+
+        _ = Task.Delay(DeltaFlushInterval).ContinueWith(_ => Dispatcher.UIThread.Post(FlushPendingUiWork),
+            TaskScheduler.Default);
+    }
+
+    private void PostOrdered(Action action)
+    {
+        lock (_pendingUiLock)
+            _pendingUiWork.Add(action);
+
+        Dispatcher.UIThread.Post(FlushPendingUiWork);
+    }
+
+    /// <summary>Applies all queued events in order. Must be called on the UI thread.</summary>
+    private void FlushPendingUiWork()
+    {
+        if (_isFlushingUiWork) return;
+        _isFlushingUiWork = true;
+        try
+        {
+            while (true)
+            {
+                object[] work;
+                lock (_pendingUiLock)
+                {
+                    _deltaFlushScheduled = false;
+                    if (_pendingUiWork.Count == 0) return;
+                    work = _pendingUiWork.ToArray();
+                    _pendingUiWork.Clear();
+                }
+
+                foreach (var item in work)
+                {
+                    try
+                    {
+                        if (item is PendingDelta delta) ApplyDelta(delta);
+                        else ((Action)item)();
+                    }
+                    catch (Exception e)
+                    {
+                        ContainerLocator.Container.Resolve<Microsoft.Extensions.Logging.ILogger>()
+                            ?.Error("Failed to apply a chat event", e);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _isFlushingUiWork = false;
+        }
+    }
+
+    private void ApplyDelta(PendingDelta delta)
+    {
+        var text = delta.Text.ToString();
+
+        if (delta.IsReasoning)
+        {
+            var reasoning = GetOrCreateAssistantReasoningMessage(delta.Id, delta.AgentId);
+            reasoning.IsStreaming = true;
+            reasoning.Content += text;
+            SetSubAgentStatus(delta.AgentId, "Thinking…");
+            SetPhase(delta.AgentId, ChatActivityPhase.Thinking);
+        }
+        else
+        {
+            if (delta.AgentId == null) DismissResolvedMessages();
+            var message = GetOrCreateAssistantMessage(delta.Id, delta.AgentId);
+            message.IsStreaming = true;
+            message.Content += text;
+            SetSubAgentStatus(delta.AgentId, "Responding…");
+            SetPhase(delta.AgentId, ChatActivityPhase.Writing);
+        }
+
+        NotifyContentAdded();
+    }
+
     private void OnEventReceived(object? sender, ChatEvent e)
     {
         switch (e)
@@ -1071,22 +1199,13 @@ public partial class ChatSessionViewModel : ObservableObject
             case ChatMessageDeltaEvent x:
             {
                 if (string.IsNullOrWhiteSpace(x.Content)) break;
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (x.AgentId == null) DismissResolvedMessages();
-                    var message = GetOrCreateAssistantMessage(x.MessageId, x.AgentId);
-                    message.IsStreaming = true;
-                    message.Content += x.Content;
-                    SetSubAgentStatus(x.AgentId, "Responding…");
-                    SetPhase(x.AgentId, ChatActivityPhase.Writing);
-                    NotifyContentAdded();
-                });
+                EnqueueDelta(false, x.MessageId, x.AgentId, x.Content);
                 break;
             }
             case ChatMessageEvent x:
             {
                 if (string.IsNullOrWhiteSpace(x.Content)) break;
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     if (x.AgentId == null) DismissResolvedMessages();
                     var message = GetOrCreateAssistantMessage(x.MessageId, x.AgentId);
@@ -1100,20 +1219,12 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatReasoningDeltaEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    var message = GetOrCreateAssistantReasoningMessage(x.ReasoningId, x.AgentId);
-                    message.IsStreaming = true;
-                    message.Content += x.Content;
-                    SetSubAgentStatus(x.AgentId, "Thinking…");
-                    SetPhase(x.AgentId, ChatActivityPhase.Thinking);
-                    NotifyContentAdded();
-                });
+                EnqueueDelta(true, x.ReasoningId, x.AgentId, x.Content);
                 break;
             }
             case ChatReasoningEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     var message = GetOrCreateAssistantReasoningMessage(x.ReasoningId, x.AgentId);
                     message.Content = x.Content;
@@ -1125,7 +1236,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatSubAgentStartedEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     AddSubAgent(x);
                     NotifyContentAdded();
@@ -1134,7 +1245,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatSubAgentCompletedEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     CompleteSubAgent(x);
                     NotifyContentAdded();
@@ -1149,7 +1260,7 @@ public partial class ChatSessionViewModel : ObservableObject
                 if (x.AgentId == null)
                 {
                     if (!x.IsClientTool && !string.IsNullOrWhiteSpace(x.ToolCallId))
-                        Dispatcher.UIThread.Post(() =>
+                        PostOrdered(() =>
                         {
                             _activity.ToolStarted(x.ToolCallId, x.Tool);
                             UpdateWorkingStatus();
@@ -1157,7 +1268,7 @@ public partial class ChatSessionViewModel : ObservableObject
                     break;
                 }
 
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     StartSubAgentTool(x);
                     NotifyContentAdded();
@@ -1166,7 +1277,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatToolExecutionCompleteEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     CompleteSubAgentTool(x);
                     _activity.ToolCompleted(x.ToolCallId);
@@ -1176,7 +1287,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatSkillLoadedEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     AddMessage(new ChatMessageSkillViewModel(x.SkillName, x.Content), x.AgentId);
                     NotifyContentAdded();
@@ -1185,7 +1296,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatUserMessageEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     if (TryDequeuePendingLocal(x.Content, out var pending))
                     {
@@ -1220,7 +1331,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatButtonEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     // Replace (don't stack) a prompt that is repeated, e.g. on every send while the plan lacks OneWare Agents.
                     foreach (var existing in Messages.OfType<ChatMessageWithButtonViewModel>()
@@ -1235,7 +1346,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatPermissionRequestEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     var msg = new ChatMessagePermissionRequestViewModel(x);
                     msg.CloseAction = () =>
@@ -1254,7 +1365,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatPlanReadyEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     _planOptionsOffered = true;
                     AddMessage(new ChatMessagePlanReadyViewModel(x));
@@ -1264,7 +1375,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatUserInputRequestEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     var msg = new ChatMessageUserInputRequestViewModel(x);
                     AddMessage(msg);
@@ -1283,7 +1394,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatErrorEvent x:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     AddErrorMessage(x.Message, x.AgentId);
                     NotifyContentAdded();
@@ -1295,7 +1406,7 @@ public partial class ChatSessionViewModel : ObservableObject
                 var path = _host.StoreImage(this, x);
                 if (path == null) break;
 
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     AddMessage(new ChatMessageImageViewModel(path, x.MimeType)
                     {
@@ -1313,7 +1424,7 @@ public partial class ChatSessionViewModel : ObservableObject
             }
             case ChatClearMessagesEvent:
             {
-                Dispatcher.UIThread.Post(() =>
+                PostOrdered(() =>
                 {
                     Messages.Clear();
                     QueuedMessages.Clear();
@@ -1335,7 +1446,7 @@ public partial class ChatSessionViewModel : ObservableObject
 
     private void OnStatusChanged(object? sender, StatusEvent e)
     {
-        Dispatcher.UIThread.Post(() =>
+        PostOrdered(() =>
         {
             IsConnected = e.IsConnected;
             StatusText = e.StatusText;
@@ -1344,7 +1455,7 @@ public partial class ChatSessionViewModel : ObservableObject
 
     private void OnSessionReset(object? sender, EventArgs e)
     {
-        Dispatcher.UIThread.Post(() =>
+        PostOrdered(() =>
         {
             // Keep the visible transcript: a session reset (e.g. after a CLI update or
             // re-login) starts a fresh backend session, but wiping the conversation from
@@ -1412,6 +1523,9 @@ public partial class ChatSessionViewModel : ObservableObject
 
     internal void HandleFunctionStarted(AiFunctionStartedEvent function)
     {
+        // Text streamed before the tool call must be shown before it.
+        FlushPendingUiWork();
+
         var newMessage = new ChatMessageToolViewModel(function.Id, function.FunctionName)
         {
             IsToolRunning = true,
@@ -1441,6 +1555,7 @@ public partial class ChatSessionViewModel : ObservableObject
 
     internal void HandleFunctionCompleted(AiFunctionCompletedEvent function)
     {
+        FlushPendingUiWork();
         _activity.ToolCompleted(function.Id);
         UpdateWorkingStatus();
 

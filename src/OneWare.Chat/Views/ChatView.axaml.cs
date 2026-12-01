@@ -97,11 +97,19 @@ public partial class ChatView : UserControl
             .DisposeWith(_disposables);
     }
 
+    private bool _scrollToEndPending;
+
     private void ScrollToEndDeferred()
     {
         // Defer so the scroll happens after the new content has been measured/arranged.
         _followEnd = true;
-        Dispatcher.UIThread.Post(() => ScrollViewer.ScrollToEnd(), DispatcherPriority.Background);
+        if (_scrollToEndPending) return;
+        _scrollToEndPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _scrollToEndPending = false;
+            ScrollViewer.ScrollToEnd();
+        }, DispatcherPriority.Background);
     }
 
     private void OnCommandBoxKeyDown(object? sender, KeyEventArgs e)
