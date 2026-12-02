@@ -1071,14 +1071,26 @@ public partial class ChatSessionViewModel : ObservableObject
     // ── Ordered UI updates ────────────────────────────────────────────────────
 
     // Streaming deltas arrive per token. Applying each one separately re-renders the whole message (Markdown)
-    // every time and floods the UI thread, so consecutive deltas are merged and applied at most every
-    // DeltaFlushInterval. All other events go through the same queue to keep their order with the text.
-    private static readonly TimeSpan DeltaFlushInterval = TimeSpan.FromMilliseconds(50);
+    // every time and floods the UI thread, so consecutive deltas are merged and applied in intervals that grow
+    // with the length of the streamed message, since re-rendering a long message costs more. All other events
+    // go through the same queue to keep their order with the text. Flushes run at background priority, so
+    // input and rendering always go first.
+    private const int MinDeltaFlushIntervalMs = 50;
+    private const int MaxDeltaFlushIntervalMs = 500;
+    private const int StreamedCharsPerExtraMs = 200;
 
     private readonly Lock _pendingUiLock = new();
     private readonly List<object> _pendingUiWork = [];
     private bool _deltaFlushScheduled;
+    private bool _flushPosted;
     private bool _isFlushingUiWork;
+
+    // Length of the message that received the last delta; written on the UI thread, read by event threads.
+    private int _streamedTextLength;
+
+    private static TimeSpan GetDeltaFlushInterval(int streamedTextLength) =>
+        TimeSpan.FromMilliseconds(Math.Clamp(MinDeltaFlushIntervalMs + streamedTextLength / StreamedCharsPerExtraMs,
+            MinDeltaFlushIntervalMs, MaxDeltaFlushIntervalMs));
 
     private sealed class PendingDelta(bool isReasoning, string? id, string? agentId)
     {
@@ -1116,8 +1128,14 @@ public partial class ChatSessionViewModel : ObservableObject
             _deltaFlushScheduled = true;
         }
 
-        _ = Task.Delay(DeltaFlushInterval).ContinueWith(_ => Dispatcher.UIThread.Post(FlushPendingUiWork),
-            TaskScheduler.Default);
+        var interval = GetDeltaFlushInterval(Volatile.Read(ref _streamedTextLength));
+        _ = Task.Delay(interval).ContinueWith(_ =>
+        {
+            lock (_pendingUiLock)
+                _deltaFlushScheduled = false;
+
+            PostFlush();
+        }, TaskScheduler.Default);
     }
 
     private void PostOrdered(Action action)
@@ -1125,39 +1143,51 @@ public partial class ChatSessionViewModel : ObservableObject
         lock (_pendingUiLock)
             _pendingUiWork.Add(action);
 
-        Dispatcher.UIThread.Post(FlushPendingUiWork);
+        PostFlush();
     }
 
-    /// <summary>Applies all queued events in order. Must be called on the UI thread.</summary>
+    /// <summary>Posts a single flush to the UI thread, unless one is already waiting there.</summary>
+    private void PostFlush()
+    {
+        lock (_pendingUiLock)
+        {
+            if (_flushPosted) return;
+            _flushPosted = true;
+        }
+
+        Dispatcher.UIThread.Post(FlushPendingUiWork, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Applies the events queued so far in order. Must be called on the UI thread. Runs a single pass: events that
+    /// arrive meanwhile schedule their own flush, so a busy agent cannot keep the UI thread in here.
+    /// </summary>
     private void FlushPendingUiWork()
     {
         if (_isFlushingUiWork) return;
         _isFlushingUiWork = true;
         try
         {
-            while (true)
+            object[] work;
+            lock (_pendingUiLock)
             {
-                object[] work;
-                lock (_pendingUiLock)
-                {
-                    _deltaFlushScheduled = false;
-                    if (_pendingUiWork.Count == 0) return;
-                    work = _pendingUiWork.ToArray();
-                    _pendingUiWork.Clear();
-                }
+                _flushPosted = false;
+                if (_pendingUiWork.Count == 0) return;
+                work = _pendingUiWork.ToArray();
+                _pendingUiWork.Clear();
+            }
 
-                foreach (var item in work)
+            foreach (var item in work)
+            {
+                try
                 {
-                    try
-                    {
-                        if (item is PendingDelta delta) ApplyDelta(delta);
-                        else ((Action)item)();
-                    }
-                    catch (Exception e)
-                    {
-                        ContainerLocator.Container.Resolve<Microsoft.Extensions.Logging.ILogger>()
-                            ?.Error("Failed to apply a chat event", e);
-                    }
+                    if (item is PendingDelta delta) ApplyDelta(delta);
+                    else ((Action)item)();
+                }
+                catch (Exception e)
+                {
+                    ContainerLocator.Container.Resolve<Microsoft.Extensions.Logging.ILogger>()
+                        ?.Error("Failed to apply a chat event", e);
                 }
             }
         }
@@ -1176,6 +1206,7 @@ public partial class ChatSessionViewModel : ObservableObject
             var reasoning = GetOrCreateAssistantReasoningMessage(delta.Id, delta.AgentId);
             reasoning.IsStreaming = true;
             reasoning.Content += text;
+            Volatile.Write(ref _streamedTextLength, reasoning.Content?.Length ?? 0);
             SetSubAgentStatus(delta.AgentId, "Thinking…");
             SetPhase(delta.AgentId, ChatActivityPhase.Thinking);
         }
@@ -1185,6 +1216,7 @@ public partial class ChatSessionViewModel : ObservableObject
             var message = GetOrCreateAssistantMessage(delta.Id, delta.AgentId);
             message.IsStreaming = true;
             message.Content += text;
+            Volatile.Write(ref _streamedTextLength, message.Content?.Length ?? 0);
             SetSubAgentStatus(delta.AgentId, "Responding…");
             SetPhase(delta.AgentId, ChatActivityPhase.Writing);
         }
