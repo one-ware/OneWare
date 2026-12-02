@@ -596,6 +596,7 @@ public partial class ChatSessionViewModel : ObservableObject
         _turnAssistantMessages.Clear();
         _assistantReasoningById.Clear();
         _notConnectedMessage = null;
+        Volatile.Write(ref _streamedTextLength, 0);
     }
 
     private async Task SendInternalAsync(ChatSendMode mode)
@@ -955,6 +956,7 @@ public partial class ChatSessionViewModel : ObservableObject
     {
         PostOrdered(() =>
         {
+            Volatile.Write(ref _streamedTextLength, 0);
             ShowModelOfLastAnswer(model);
 
             foreach (var message in EnumerateAllMessages())
@@ -1085,6 +1087,9 @@ public partial class ChatSessionViewModel : ObservableObject
     private bool _flushPosted;
     private bool _isFlushingUiWork;
 
+    // Set when a flush was skipped because another one was running; that one posts a new flush when it ends.
+    private bool _flushSkipped;
+
     // Length of the message that received the last delta; written on the UI thread, read by event threads.
     private int _streamedTextLength;
 
@@ -1164,7 +1169,12 @@ public partial class ChatSessionViewModel : ObservableObject
     /// </summary>
     private void FlushPendingUiWork()
     {
-        if (_isFlushingUiWork) return;
+        if (_isFlushingUiWork)
+        {
+            _flushSkipped = true;
+            return;
+        }
+
         _isFlushingUiWork = true;
         try
         {
@@ -1194,6 +1204,15 @@ public partial class ChatSessionViewModel : ObservableObject
         finally
         {
             _isFlushingUiWork = false;
+
+            // A flush skipped while this one ran (e.g. from a nested dispatcher loop) left its work queued.
+            if (_flushSkipped)
+            {
+                _flushSkipped = false;
+                lock (_pendingUiLock)
+                    _flushPosted = false;
+                PostFlush();
+            }
         }
     }
 
@@ -1845,6 +1864,7 @@ public partial class ChatSessionViewModel : ObservableObject
         RememberedSessionId = null;
         Title = DefaultTitle;
         IsDirty = false;
+        Volatile.Write(ref _streamedTextLength, 0);
     }
 
     /// <summary>Stops listening to the service when the chat is unloaded.</summary>
