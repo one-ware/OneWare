@@ -20,6 +20,7 @@ public class ProjectWatchInstance : IDisposable
     private readonly IProjectExplorerService _projectExplorerService;
     private readonly IProjectRoot _root;
     private DispatcherTimer? _timer;
+    private volatile bool _processing;
 
     public ProjectWatchInstance(IProjectRoot root, IProjectExplorerService projectExplorerService,
         IMainDockService mainDockService, ISettingsService settingsService, ILogger logger)
@@ -113,6 +114,10 @@ public class ProjectWatchInstance : IDisposable
 
     private void ProcessChanges()
     {
+        // A batch can take longer than the timer interval (large folders); overlapping batches would
+        // queue up UI work faster than it drains. Pending events simply wait for the next tick.
+        if (_processing) return;
+
         List<FileSystemEventArgs> batch;
         lock (_gate)
         {
@@ -121,10 +126,22 @@ public class ProjectWatchInstance : IDisposable
             _pending.Clear();
         }
 
+        _processing = true;
         _ = Task.Run(async () =>
         {
-            var plan = BuildPlan(batch);
-            await ApplyPlanAsync(plan);
+            try
+            {
+                var plan = BuildPlan(batch);
+                await ApplyPlanAsync(plan);
+            }
+            catch (Exception e)
+            {
+                _logger.Error(e.Message, e);
+            }
+            finally
+            {
+                _processing = false;
+            }
         });
     }
 
@@ -358,6 +375,9 @@ public class ProjectWatchInstance : IDisposable
         }
     }
 
+    // Folders can hold thousands of files (datasets, generated output) and are reconciled on every
+    // watcher batch. All disk access and set comparisons therefore run off the UI thread; the UI
+    // thread only snapshots the children and applies the resulting difference.
     private async Task ReconcileFolderAsync(string fullParentPath)
     {
         var parentRel = SafeRelative(fullParentPath);
@@ -378,32 +398,53 @@ public class ProjectWatchInstance : IDisposable
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var children = parentEntry.Children?.OfType<IProjectEntry>().ToList() ?? [];
+        var children = await Dispatcher.UIThread.InvokeAsync(() =>
+            parentEntry.Children?.OfType<IProjectEntry>().ToList() ?? []);
 
-            foreach (var child in children)
+        var loadedNames = new HashSet<string>(children.Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
+        var diskNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in diskDirs.Concat(diskFiles))
+            diskNames.Add(Path.GetFileName(path));
+
+        // The listing may be older than an entry added in the meantime, so missing entries are verified.
+        var removed = children
+            .Where(child => !diskNames.Contains(child.Name))
+            .Where(child =>
             {
                 var childFull = Path.Combine(_root.RootFolderPath, child.RelativePath);
-                if (!File.Exists(childFull) && !Directory.Exists(childFull))
+                return !File.Exists(childFull) && !Directory.Exists(childFull);
+            })
+            .ToList();
+
+        List<string> NewIncluded(IEnumerable<string> paths) => paths
+            .Where(path => !loadedNames.Contains(Path.GetFileName(path)))
+            .Select(SafeRelative)
+            .Where(rel => rel != null && _root.IsPathIncluded(rel) && _root.GetLoadedEntry(rel) == null)
+            .Select(rel => rel!)
+            .ToList();
+
+        var addedFolders = NewIncluded(diskDirs);
+        var addedFiles = NewIncluded(diskFiles);
+
+        if (removed.Count == 0 && addedFolders.Count == 0 && addedFiles.Count == 0) return;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            foreach (var child in removed)
+                if (parentEntry.Children?.Contains(child) == true)
                     parentEntry.Remove(child);
-            }
 
-            foreach (var dir in diskDirs)
-            {
-                var rel = SafeRelative(dir);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
+            var current = new HashSet<string>(
+                parentEntry.Children?.OfType<IProjectEntry>().Select(x => x.Name) ?? [],
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var rel in addedFolders)
+                if (current.Add(Path.GetFileName(rel)))
                     _root.AddFolder(rel);
-            }
 
-            foreach (var file in diskFiles)
-            {
-                var rel = SafeRelative(file);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
+            foreach (var rel in addedFiles)
+                if (current.Add(Path.GetFileName(rel)))
                     _root.AddFile(rel);
-            }
         });
     }
 
