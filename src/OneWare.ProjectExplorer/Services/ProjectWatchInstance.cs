@@ -20,6 +20,7 @@ public class ProjectWatchInstance : IDisposable
     private readonly IProjectExplorerService _projectExplorerService;
     private readonly IProjectRoot _root;
     private DispatcherTimer? _timer;
+    private volatile bool _processing;
 
     public ProjectWatchInstance(IProjectRoot root, IProjectExplorerService projectExplorerService,
         IMainDockService mainDockService, ISettingsService settingsService, ILogger logger)
@@ -113,6 +114,10 @@ public class ProjectWatchInstance : IDisposable
 
     private void ProcessChanges()
     {
+        // A batch can take longer than the timer interval (large folders); overlapping batches would
+        // queue up UI work faster than it drains. Pending events simply wait for the next tick.
+        if (_processing) return;
+
         List<FileSystemEventArgs> batch;
         lock (_gate)
         {
@@ -121,17 +126,30 @@ public class ProjectWatchInstance : IDisposable
             _pending.Clear();
         }
 
+        _processing = true;
         _ = Task.Run(async () =>
         {
-            var plan = BuildPlan(batch);
-            await ApplyPlanAsync(plan);
+            try
+            {
+                var plan = BuildPlan(batch);
+                await ApplyPlanAsync(plan);
+            }
+            catch (Exception e)
+            {
+                _logger.Error(e.Message, e);
+            }
+            finally
+            {
+                _processing = false;
+            }
         });
     }
 
+    // Runs off the UI thread, so it must not touch the loaded project tree (its child collections are
+    // modified on the UI thread). Tree lookups happen in ApplyPlanAsync on the UI thread.
     private FsPlan BuildPlan(IEnumerable<FileSystemEventArgs> events)
     {
-        var removeTrees = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var removeEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var removals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var upsertTrees = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var upsertEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var touchEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -146,7 +164,7 @@ public class ProjectWatchInstance : IDisposable
 
             if (!string.IsNullOrWhiteSpace(oldPath))
             {
-                MarkRemoval(oldPath, removeTrees, removeEntries);
+                MarkRemoval(oldPath, removals);
                 MarkParent(oldPath, reconcileParents);
             }
 
@@ -170,7 +188,7 @@ public class ProjectWatchInstance : IDisposable
             switch (e.ChangeType)
             {
                 case WatcherChangeTypes.Deleted:
-                    MarkRemoval(e.FullPath, removeTrees, removeEntries);
+                    MarkRemoval(e.FullPath, removals);
                     MarkParent(e.FullPath, reconcileParents);
                     break;
                 case WatcherChangeTypes.Created:
@@ -186,14 +204,9 @@ public class ProjectWatchInstance : IDisposable
             }
         }
 
-        removeEntries.ExceptWith(upsertEntries);
-        removeTrees.ExceptWith(upsertTrees);
+        touchEntries.ExceptWith(removals.Where(x => !upsertEntries.Contains(x) && !upsertTrees.Contains(x)));
 
-        touchEntries.ExceptWith(removeEntries);
-        touchEntries.ExceptWith(removeTrees);
-
-        return new FsPlan(removeTrees, removeEntries, upsertTrees, upsertEntries, touchEntries, reconcileParents,
-            renames);
+        return new FsPlan(removals, upsertTrees, upsertEntries, touchEntries, reconcileParents, renames);
     }
 
     private async Task ApplyPlanAsync(FsPlan plan)
@@ -206,11 +219,8 @@ public class ProjectWatchInstance : IDisposable
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            foreach (var tree in plan.RemoveTrees)
-                RemoveLoadedTree(tree);
-
-            foreach (var entry in plan.RemoveEntries)
-                RemoveLoadedEntry(entry);
+            foreach (var path in plan.Removals)
+                RemoveLoadedEntry(path, plan.UpsertTrees, plan.UpsertEntries);
         });
 
         foreach (var tree in plan.UpsertTrees)
@@ -227,18 +237,19 @@ public class ProjectWatchInstance : IDisposable
     {
         try
         {
-            var openTab = _mainDockService.OpenFiles
-                .FirstOrDefault(x => x.Key.EqualPaths(path));
+            var relativePath = SafeRelative(path);
+            var (openFile, project) = await Dispatcher.UIThread.InvokeAsync(() => (
+                _mainDockService.OpenFiles.FirstOrDefault(x => x.Key.EqualPaths(path)).Value,
+                relativePath != null ? _root.GetLoadedEntry(relativePath) as IProjectRootWithFile : null));
 
-            if (openTab.Value != null && File.Exists(path))
+            if (openFile != null && File.Exists(path))
             {
                 var lastWriteTime = File.GetLastWriteTime(path);
-                if (lastWriteTime > openTab.Value.LastSaveTime)
-                    await Dispatcher.UIThread.InvokeAsync(openTab.Value.InitializeContent);
+                if (lastWriteTime > openFile.LastSaveTime)
+                    await Dispatcher.UIThread.InvokeAsync(openFile.InitializeContent);
             }
 
-            var relativePath = SafeRelative(path);
-            if (relativePath != null && _root.GetLoadedEntry(relativePath) is IProjectRootWithFile project)
+            if (project != null)
             {
                 if (File.Exists(project.ProjectFilePath))
                 {
@@ -263,8 +274,8 @@ public class ProjectWatchInstance : IDisposable
     {
         try
         {
-            var openTab = _mainDockService.OpenFiles
-                .FirstOrDefault(x => x.Key.EqualPaths(oldPath));
+            var openTab = await Dispatcher.UIThread.InvokeAsync(() =>
+                _mainDockService.OpenFiles.FirstOrDefault(x => x.Key.EqualPaths(oldPath)));
 
             if (openTab.Value == null) return;
             if (!File.Exists(newPath) && !Directory.Exists(newPath)) return;
@@ -282,18 +293,19 @@ public class ProjectWatchInstance : IDisposable
         }
     }
 
-    private void RemoveLoadedEntry(string fullPath)
+    private void RemoveLoadedEntry(string fullPath, HashSet<string> upsertTrees, HashSet<string> upsertEntries)
     {
         var relativePath = SafeRelative(fullPath);
         if (relativePath == null || string.IsNullOrEmpty(relativePath)) return;
 
         var entry = _root.GetLoadedEntry(relativePath);
-        entry?.TopFolder?.Remove(entry);
-    }
+        if (entry == null) return;
 
-    private void RemoveLoadedTree(string fullPath)
-    {
-        RemoveLoadedEntry(fullPath);
+        // Deleted and recreated as the same kind of entry within one batch: keep it.
+        var recreated = entry is IProjectFolder
+            ? upsertTrees.Contains(fullPath)
+            : upsertEntries.Contains(fullPath);
+        if (!recreated) entry.TopFolder?.Remove(entry);
     }
 
     private async Task UpsertPathAsync(string fullPath)
@@ -302,7 +314,6 @@ public class ProjectWatchInstance : IDisposable
         if (relativePath == null) return;
         if (!_root.IsPathIncluded(relativePath)) return;
 
-        if (_root.GetLoadedEntry(relativePath) != null) return;
         if (!File.Exists(fullPath) && !Directory.Exists(fullPath)) return;
 
         FileAttributes attributes;
@@ -317,6 +328,8 @@ public class ProjectWatchInstance : IDisposable
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (_root.GetLoadedEntry(relativePath) != null) return;
+
             EnsureParentChain(relativePath);
 
             var parentRel = Path.GetDirectoryName(relativePath);
@@ -358,12 +371,24 @@ public class ProjectWatchInstance : IDisposable
         }
     }
 
+    // Folders can hold thousands of files (datasets, generated output) and are reconciled on every
+    // watcher batch. All disk access and set comparisons therefore run off the UI thread; the UI
+    // thread only snapshots the children and applies the resulting difference.
     private async Task ReconcileFolderAsync(string fullParentPath)
     {
         var parentRel = SafeRelative(fullParentPath);
         if (parentRel == null) return;
 
-        if (_root.GetLoadedEntry(parentRel) is not IProjectFolder parentEntry || !parentEntry.IsExpanded) return;
+        IProjectFolder? parentEntry = null;
+        List<IProjectEntry> children = [];
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (_root.GetLoadedEntry(parentRel) is not IProjectFolder { IsExpanded: true } folder) return;
+            parentEntry = folder;
+            children = folder.Children?.OfType<IProjectEntry>().ToList() ?? [];
+        });
+
+        if (parentEntry == null) return;
 
         string[] diskDirs;
         string[] diskFiles;
@@ -378,32 +403,51 @@ public class ProjectWatchInstance : IDisposable
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var children = parentEntry.Children?.OfType<IProjectEntry>().ToList() ?? [];
+        var loadedNames = new HashSet<string>(children.Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
+        var diskNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in diskDirs.Concat(diskFiles))
+            diskNames.Add(Path.GetFileName(path));
 
-            foreach (var child in children)
+        // The listing may be older than an entry added in the meantime, so missing entries are verified.
+        var removed = children
+            .Where(child => !diskNames.Contains(child.Name))
+            .Where(child =>
             {
                 var childFull = Path.Combine(_root.RootFolderPath, child.RelativePath);
-                if (!File.Exists(childFull) && !Directory.Exists(childFull))
+                return !File.Exists(childFull) && !Directory.Exists(childFull);
+            })
+            .ToList();
+
+        List<string> NewIncluded(IEnumerable<string> paths) => paths
+            .Where(path => !loadedNames.Contains(Path.GetFileName(path)))
+            .Select(SafeRelative)
+            .Where(rel => rel != null && _root.IsPathIncluded(rel))
+            .Select(rel => rel!)
+            .ToList();
+
+        var addedFolders = NewIncluded(diskDirs);
+        var addedFiles = NewIncluded(diskFiles);
+
+        if (removed.Count == 0 && addedFolders.Count == 0 && addedFiles.Count == 0) return;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            foreach (var child in removed)
+                if (parentEntry.Children?.Contains(child) == true)
                     parentEntry.Remove(child);
-            }
 
-            foreach (var dir in diskDirs)
-            {
-                var rel = SafeRelative(dir);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
+            var current = new HashSet<string>(
+                parentEntry.Children?.OfType<IProjectEntry>().Select(x => x.Name) ?? [],
+                StringComparer.OrdinalIgnoreCase);
+
+            // GetLoadedEntry also resolves special entries (the project file maps to the root itself).
+            foreach (var rel in addedFolders)
+                if (current.Add(Path.GetFileName(rel)) && _root.GetLoadedEntry(rel) == null)
                     _root.AddFolder(rel);
-            }
 
-            foreach (var file in diskFiles)
-            {
-                var rel = SafeRelative(file);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
+            foreach (var rel in addedFiles)
+                if (current.Add(Path.GetFileName(rel)) && _root.GetLoadedEntry(rel) == null)
                     _root.AddFile(rel);
-            }
         });
     }
 
@@ -418,14 +462,9 @@ public class ProjectWatchInstance : IDisposable
         if (!string.IsNullOrWhiteSpace(dir)) parents.Add(dir);
     }
 
-    private void MarkRemoval(string fullPath, HashSet<string> removeTrees, HashSet<string> removeEntries)
+    private void MarkRemoval(string fullPath, HashSet<string> removals)
     {
-        var relativePath = SafeRelative(fullPath);
-        if (relativePath == null) return;
-
-        var loaded = _root.GetLoadedEntry(relativePath);
-        if (loaded is IProjectFolder) removeTrees.Add(fullPath);
-        else removeEntries.Add(fullPath);
+        if (SafeRelative(fullPath) != null) removals.Add(fullPath);
     }
 
     private void MarkUpsert(string fullPath, HashSet<string> upsertTrees, HashSet<string> upsertEntries,
@@ -467,8 +506,7 @@ public class ProjectWatchInstance : IDisposable
     }
 
     private sealed record FsPlan(
-        HashSet<string> RemoveTrees,
-        HashSet<string> RemoveEntries,
+        HashSet<string> Removals,
         HashSet<string> UpsertTrees,
         HashSet<string> UpsertEntries,
         HashSet<string> TouchEntries,
