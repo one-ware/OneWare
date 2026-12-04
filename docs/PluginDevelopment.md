@@ -716,6 +716,9 @@ Implement these interfaces to extend the toolchain pipeline:
   - `LoadConnections` / `SaveConnections`: translate pin assignments to a toolchain format
     (example: `YosysToolchain` uses a PCF file).
   - `CompileAsync`: run synthesis/fit/assemble or orchestration.
+  - `SupportsNetlistNodes` / `ExtractNetlistNodesAsync` (optional): return the ports of the elaborated
+    top-level netlist (defines, parameters and generics applied). Enables the RTL/Netlist switch in the pin
+    planner (example: `YosysToolchain` runs `hierarchy -top <top>; proc` over all project sources).
 - `IFpgaLoader` (src/OneWare.UniversalFpgaProjectSystem/Services/IFpgaLoader.cs):
   handles programming/download (example: `OpenFpgaLoader`).
 - `IFpgaSimulator` (src/OneWare.UniversalFpgaProjectSystem/Services/IFpgaSimulator.cs):
@@ -731,7 +734,9 @@ Implement these interfaces to extend the toolchain pipeline:
 ### Pin planner and connections
 
 - The pin planner loads the selected FPGA (`IFpgaPackage.LoadFpga`) and runs the node provider on
-  the top entity to build `FpgaNode` instances.
+  the top entity to build `FpgaNode` instances. If the project's `pinPlanningSource` is `netlist` and the
+  toolchain supports it, the nodes come from `IFpgaToolchain.ExtractNetlistNodesAsync` instead (falls back to
+  the node provider on failure).
 - Toolchains can persist connections in their own formats and must implement
   `LoadConnections` / `SaveConnections`.
 - The selected FPGA name is stored in the project property `fpga`.

@@ -111,6 +111,32 @@
                                        Width="16" />
                             </Button>
 
+                            <TextBlock Text="Signals:" VerticalAlignment="Center" Margin="10 0 0 0" />
+
+                            <controls:SegmentedControl VerticalAlignment="Center"
+                                                       IsVisible="{Binding IsNetlistPlanningSupported}"
+                                                       IsEnabled="{Binding !IsReloadingNodes}"
+                                                       SelectedIndex="{Binding PinPlanningSourceIndex, Mode=TwoWay}">
+                                <controls:SegmentedControlItem Content="RTL"
+                                                               ToolTip.Tip="Signals parsed from the RTL source of the top entity" />
+                                <controls:SegmentedControlItem Content="Netlist"
+                                                               ToolTip.Tip="Signals of the elaborated netlist (defines, parameters and generics applied)" />
+                            </controls:SegmentedControl>
+
+                            <Button Command="{Binding ReloadNodesAsync}"
+                                    IsEnabled="{Binding !IsReloadingNodes}"
+                                    ToolTip.Tip="Reload Signals">
+                                <PathIcon Data="{StaticResource Icon.Refresh}" Height="16" Width="16" />
+                            </Button>
+
+                            <controls:Spinner Width="14" Height="14" VerticalAlignment="Center"
+                                              IsVisible="{Binding IsReloadingNodes}" />
+
+                            <PathIcon Classes="warning" Data="{StaticResource Icon.Warning}"
+                                      VerticalAlignment="Center"
+                                      IsVisible="{Binding NodeSourceWarning, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                      ToolTip.Tip="{Binding NodeSourceWarning}" />
+
                         </StackPanel>
                         <controls:UiExtensionCollection Context="{Binding}" Extensions="{Binding TopRightExtension}"
                                                         HorizontalAlignment="Right" DockPanel.Dock="Right" />

@@ -1,5 +1,6 @@
 ## 1.0.48
 
+- Added netlist-based pin planning: the constraint editor can now take the signals from the elaborated design, so ports that depend on defines or parameters (e.g. FemtoRV configurations) can be assigned
 - Fixed the project explorer not showing existing files when creating an FPGA project in an existing folder
 - Fixed cloud login from the command line interface
 - Studios started with their own `--oneware-appdata-dir` now run as a separate instance instead of forwarding to the default one

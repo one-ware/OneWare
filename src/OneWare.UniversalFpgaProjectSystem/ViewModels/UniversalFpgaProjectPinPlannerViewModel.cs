@@ -119,7 +119,36 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
         {
             SetProperty(ref field, value);
             UpdateActivePinProperties();
+            OnPropertyChanged(nameof(IsNetlistPlanningSupported));
         }
+    }
+
+    /// <summary>True if the current toolchain can provide nodes from an elaborated netlist.</summary>
+    public bool IsNetlistPlanningSupported => Toolchain?.SupportsNetlistNodes == true;
+
+    /// <summary>
+    /// Index for the RTL/Netlist switch (0 = RTL, 1 = Netlist). Changing it updates the project and reloads the nodes.
+    /// </summary>
+    public int PinPlanningSourceIndex
+    {
+        get => Project.PinPlanningSource == FpgaPinPlanningSource.Netlist ? 1 : 0;
+        set
+        {
+            var source = value == 1 ? FpgaPinPlanningSource.Netlist : FpgaPinPlanningSource.Rtl;
+            if (Project.PinPlanningSource == source) return;
+
+            Project.PinPlanningSource = source;
+            OnPropertyChanged();
+            _ = _projectExplorerService.SaveProjectAsync(Project);
+            _ = ReloadNodesAsync();
+        }
+    }
+
+    /// <summary>Set when netlist-based node extraction failed and the RTL nodes are shown instead.</summary>
+    public string? NodeSourceWarning
+    {
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -140,6 +169,13 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
     }
 
     public bool IsLoading
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    }
+
+    /// <summary>Set while the signals are re-extracted; unlike <see cref="IsLoading"/> it keeps the planner visible.</summary>
+    public bool IsReloadingNodes
     {
         get;
         private set => SetProperty(ref field, value);
@@ -249,7 +285,7 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
                 return;
             }
 
-            var nodesEnumerable = await TopEntity.NodeProvider.ExtractNodesAsync(TopEntity.File, TopEntity.TopEntity);
+            var nodesEnumerable = await LoadNodesAsync(TopEntity);
             _nodes = nodesEnumerable.ToArray();
 
             RefreshHardware();
@@ -266,6 +302,53 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    private async Task<IEnumerable<FpgaNode>> LoadNodesAsync(FpgaTopEntityResult topEntity)
+    {
+        NodeSourceWarning = null;
+
+        if (Project.PinPlanningSource == FpgaPinPlanningSource.Netlist && Toolchain != null)
+        {
+            if (Toolchain.SupportsNetlistNodes)
+            {
+                if (await Toolchain.ExtractNetlistNodesAsync(Project) is { } netlistNodes)
+                    return netlistNodes;
+
+                NodeSourceWarning = "Netlist elaboration failed, showing RTL signals. Check the output for errors.";
+            }
+            else
+            {
+                NodeSourceWarning = $"Toolchain '{Toolchain.Name}' does not support netlist-based pin planning, showing RTL signals.";
+            }
+        }
+
+        return await topEntity.NodeProvider.ExtractNodesAsync(topEntity.File, topEntity.TopEntity);
+    }
+
+    /// <summary>
+    /// Re-extracts the nodes (e.g. after switching RTL/Netlist or changing the design) while keeping pin assignments
+    /// for signals that still exist.
+    /// </summary>
+    public async Task ReloadNodesAsync()
+    {
+        if (TopEntity == null || IsLoading || IsReloadingNodes) return;
+
+        try
+        {
+            IsReloadingNodes = true;
+
+            _nodes = (await LoadNodesAsync(TopEntity)).ToArray();
+            SelectedFpgaModel?.ReplaceNodes(_nodes);
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>().Error("Error reloading signals", e);
+        }
+        finally
+        {
+            IsReloadingNodes = false;
         }
     }
 
