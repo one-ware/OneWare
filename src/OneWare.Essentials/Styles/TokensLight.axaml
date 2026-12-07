@@ -3,6 +3,7 @@
 
     <!-- Surfaces: ControlLow (soft off-white, editors/lists/inputs) > Background (panels). Avoid pure white to reduce glare -->
     <Color x:Key="ThemeBackgroundColor">#FFF0F1F5</Color>
+    <Color x:Key="ThemeExplorerInactiveSegmentColor">#FFF0F1F5</Color>
     <Color x:Key="ThemeBorderLowColor">#FFE1E3E8</Color>
     <Color x:Key="ThemeBorderMidColor">#FFC5C9D0</Color>
     <Color x:Key="ThemeBorderHighColor">#FF6C707E</Color>
@@ -20,6 +21,7 @@
     <Color x:Key="ThemeElevatedColor">#FFFDFDFE</Color>
 
     <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="{StaticResource ThemeBackgroundColor}" />
+    <SolidColorBrush x:Key="ThemeExplorerInactiveSegmentBrush" Color="{StaticResource ThemeExplorerInactiveSegmentColor}" />
     <SolidColorBrush x:Key="ThemeBackgroundBrushOp" Color="{StaticResource ThemeBackgroundColor}" Opacity="0.85" />
     <SolidColorBrush x:Key="ThemeBorderLowBrush" Color="{StaticResource ThemeBorderLowColor}" />
     <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="{StaticResource ThemeBorderMidColor}" />
