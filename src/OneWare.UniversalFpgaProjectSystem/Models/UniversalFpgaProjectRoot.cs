@@ -113,6 +113,24 @@ public class UniversalFpgaProjectRoot : UniversalProjectRoot
     }
 
     /// <summary>
+    /// Source of the I/O nodes shown in the constraint editor.
+    /// Stored as <c>pinPlanningSource</c> (<c>rtl</c> or <c>netlist</c>); missing means <see cref="FpgaPinPlanningSource.Rtl"/>.
+    /// </summary>
+    public FpgaPinPlanningSource PinPlanningSource
+    {
+        get => string.Equals(Properties.GetString("pinPlanningSource"), "netlist", StringComparison.OrdinalIgnoreCase)
+            ? FpgaPinPlanningSource.Netlist
+            : FpgaPinPlanningSource.Rtl;
+        set
+        {
+            if (value == FpgaPinPlanningSource.Netlist)
+                Properties.SetString("pinPlanningSource", "netlist");
+            else
+                Properties.RemoveValue("pinPlanningSource", out _);
+        }
+    }
+
+    /// <summary>
     /// Returns true if the file at <paramref name="relativePath"/> contains the current <see cref="TopEntity"/>
     /// (see <see cref="TopEntityFilePath"/>).
     /// </summary>

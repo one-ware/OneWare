@@ -88,20 +88,7 @@ public class YosysService(
 
             Directory.CreateDirectory(Path.Combine(project.FullPath, "build"));
 
-            var includedFiles = project.GetFiles("*.v").Concat(project.GetFiles("*.sv"))
-                .Where(x => !project.IsCompileExcluded(x))
-                .Where(x => !project.IsTestBench(x))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            var genVerilogPath = Path.Combine(project.RootFolderPath, "build", "gen_verilog");
-            if (Directory.Exists(genVerilogPath))
-            {
-                foreach (var absFile in Directory.EnumerateFiles(genVerilogPath, "*.v", SearchOption.AllDirectories))
-                {
-                    var rel = Path.GetRelativePath(project.RootFolderPath, absFile);
-                    includedFiles.Add(rel);
-                }
-            }
+            var includedFiles = GetSourceFiles(project);
             
             var yosysSynthTool = properties.GetValueOrDefault("yosysToolchainYosysSynthTool") ??
                                  throw new Exception("Yosys Tool not set. This hardware might not be configured to be used with Yosys Toolchain");
@@ -447,6 +434,109 @@ public class YosysService(
     }
 
     /// <summary>
+    /// Elaborates the whole design (all project sources, <c>hierarchy -top</c>) and returns the ports of the
+    /// resulting top module. Defines and parameters are applied, so the ports match what synthesis will see.
+    /// The project's Yosys flags of the selected board (e.g. <c>-D</c> defines) are passed as well.
+    /// Returns <c>null</c> if elaboration failed.
+    /// </summary>
+    public async Task<IEnumerable<FpgaNode>?> ExtractNetlistNodesAsync(UniversalFpgaProjectRoot project)
+    {
+        try
+        {
+            var top = project.TopEntity;
+            if (string.IsNullOrWhiteSpace(top))
+            {
+                logger.Error("Netlist-based pin planning: TopEntity not set!");
+                return null;
+            }
+
+            var sourceFiles = GetSourceFiles(project);
+            if (sourceFiles.Count == 0)
+            {
+                logger.Error("Netlist-based pin planning: No Verilog/SystemVerilog sources found in the project.");
+                return null;
+            }
+
+            Directory.CreateDirectory(Path.Combine(project.FullPath, "build"));
+
+            const string netlistOutput = "build/pinplanner_netlist.json";
+            DeleteArtifact(project, netlistOutput);
+
+            var builder = toolExecutionDispatcherService.CreateToolCommandBuilder("yosys")
+                .WithWorkingDirectory(project.FullPath)
+                .WithStatus("Elaborating design for pin planning...")
+                .WithTimer(true)
+                .WithOutputHandler(HandleElaborationOutput)
+                .WithErrorHandler(HandleElaborationOutput)
+                .Add("-q")
+                .Add("-p");
+
+            builder.AddScript("hierarchy -check -top {top}; proc; write_json {output}",
+                ("{top}", top, false),
+                ("{output}", netlistOutput, true));
+
+            if (!string.IsNullOrWhiteSpace(project.Board))
+            {
+                var properties = FpgaSettingsParser.LoadSettings(project, project.Board);
+                builder.AddRawArguments(properties.GetValueOrDefault("yosysToolchainYosysFlags"));
+            }
+
+            builder.AddPaths(sourceFiles);
+
+            var (success, _) = await toolExecutionDispatcherService.ExecuteAsync(builder.Build());
+
+            var outputPath = Path.Combine(project.FullPath, netlistOutput);
+            if (!success || !File.Exists(outputPath))
+            {
+                logger.Error("Netlist-based pin planning: Yosys could not elaborate the design. See output for details.");
+                return null;
+            }
+
+            return YosysNetlistParser.ParseTopPorts(await File.ReadAllTextAsync(outputPath), top);
+        }
+        catch (Exception e)
+        {
+            logger.Error(e.Message, e);
+            return null;
+        }
+    }
+
+    private bool HandleElaborationOutput(string line)
+    {
+        if (IsErrorLine(line))
+        {
+            logger.Error(line);
+            return false;
+        }
+
+        outputService.WriteLine(line);
+        return true;
+    }
+
+    /// <summary>
+    /// Verilog/SystemVerilog sources that take part in synthesis, including generated Verilog in <c>build/gen_verilog</c>.
+    /// </summary>
+    private static HashSet<string> GetSourceFiles(UniversalFpgaProjectRoot project)
+    {
+        var includedFiles = project.GetFiles("*.v").Concat(project.GetFiles("*.sv"))
+            .Where(x => !project.IsCompileExcluded(x))
+            .Where(x => !project.IsTestBench(x))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var genVerilogPath = Path.Combine(project.RootFolderPath, "build", "gen_verilog");
+        if (Directory.Exists(genVerilogPath))
+        {
+            foreach (var absFile in Directory.EnumerateFiles(genVerilogPath, "*.v", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(project.RootFolderPath, absFile);
+                includedFiles.Add(rel);
+            }
+        }
+
+        return includedFiles;
+    }
+
+    /// <summary>
     /// Converts the project's PCF file, which the constraint editor writes, into the format the nextpnr
     /// architecture reads.
     /// </summary>
@@ -494,36 +584,7 @@ public class YosysService(
         try
         {
             var jsonString = File.ReadAllText(filePath);
-
-            var yosysData = JsonSerializer.Deserialize<YosysOutput>(jsonString);
-
-            if (yosysData != null && yosysData.Modules.Count > 0)
-            {
-                List<FpgaNode> nodes = [];
-                var firstModule = yosysData.Modules.Values.First();
-
-                foreach (var portEntry in firstModule.Ports)
-                {
-                    var baseName = portEntry.Key;
-                    var port = portEntry.Value;
-                    var width = port.Bits.Count;
-
-                    if (width > 1)
-                    {
-                        for (int i = 0; i < width; i++)
-                        {
-                            string vectorName = $"{baseName}[{i}]";
-                            nodes.Add(new FpgaNode(vectorName, port.Direction));
-                        }
-                    }
-                    else
-                    {
-                        nodes.Add(new FpgaNode(baseName, port.Direction));
-                    }
-                }
-
-                return nodes;
-            }
+            return YosysNetlistParser.ParseTopPorts(jsonString);
         }
         catch (FileNotFoundException)
         {
