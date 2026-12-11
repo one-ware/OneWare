@@ -332,13 +332,37 @@ Project-type independent Build / Clean / Run / Program / Debug actions. The shar
 
 C/C++ software projects (`.swproj`, module `src/OneWare.SoftwareProjectSystem`, desktop only) are the reference
 provider. The project file stores `buildSystem` (`simple` calls the compiler directly with incremental,
-parallel builds; `cmake` uses the project's `CMakeLists.txt`), `kit`, `configuration` (`Debug`/`Release`), `output`,
+parallel builds; `cmake` uses the project's `CMakeLists.txt`; `make` runs a configured Makefile), `kit`, `configuration` (`Debug`/`Release`), `output`,
 `cStandard`/`cxxStandard`, `includeDirectories`, `defines`, `compilerFlags`, `linkerFlags`, `libraries`,
 `cmakeArguments` and `runArguments`, plus the usual `include`/`exclude` file patterns and `compileExcluded` (files the
 simple build skips; toggled with "Exclude from build" in the explorer). Output goes to `build/<configuration>`, and `build/compile_commands.json`
 is written for clangd. Toolchain kits (host GCC/Clang and cross GCCs such as `arm-none-eabi` found on `PATH`)
 come from `ToolchainKitService` in that module (`RegisterKit` adds more; it isn't part of the plugin API yet).
 Compiler errors appear in the error list under the source `C/C++ Build`.
+For `make`, the `.swproj` remains the source of the explorer's `include`/`exclude` file set; the Makefile
+independently controls which sources, compiler, flags, and outputs are built. Set **Build System** to `make`
+and configure the **Make** settings: `makefile` (project-relative, defaults to `Makefile`), optional
+`makeBuildTarget` (empty uses Make's default), optional `makeCleanTarget` (empty disables Clean), and optional
+project-relative `makeArtifactPath` and `makeArtifactType` (`other`, `host`, or `elf`). A configured `host`
+artifact enables local Run and Debug, but must exist after the build to be launched; `elf` identifies firmware
+without enabling host execution. Make does not require a OneWare compiler kit. GNU Make and the tools required by the Makefile must be available
+in the integrated terminal's environment. Builds run in the Makefile's directory and output there; compiler
+diagnostics are parsed from the terminal's captured output.
+
+Across project types, including opened folders, right-click a `Makefile`, `makefile`, or `GNUmakefile`
+and choose **Make Targets**. The target list is read statically from the saved file without running Make;
+it includes simple explicit targets and `.PHONY` names but cannot expand variables, evaluate conditional
+branches, or read included Makefiles. Consequently the list may be incomplete or include inactive targets.
+The terminal integration reports a timeout if a command exceeds one hour, and cannot reliably report completion
+or an exit code without supported shell integration.
+Open project files are saved before executing a selected target. A folder project uses its directory as
+the project source and needs no `.swproj`; this does not automatically create a Make-backed project action.
+For a single `.c`, `.s`, `.S`, or `.sx` source file, **Build .hex** searches from the source directory up to
+the project root for the nearest Makefile. If a directory contains multiple Makefiles, `GNUmakefile`, `makefile`,
+then `Makefile` take precedence. The target is the source path relative to the Makefile directory with its final
+extension replaced by `.hex`: for example, `src/blink.c` becomes `src/blink.hex` when the Makefile is at the
+project root. Make resolves the target, including pattern rules; if no Makefile or rule exists the operation
+reports the failure. This convention is independent of any Makefile configured in a `.swproj`.
 Chat agents get `cpp_list_options`, `cpp_create_project`, `cpp_open_project` and `cpp_get_project_overview` from this
 module, and `folder_open_project` / `folder_create_project` from `OneWare.FolderProjectSystem`. New projects are
 created through `SoftwareProjectFactory`, which the creator dialog uses too.

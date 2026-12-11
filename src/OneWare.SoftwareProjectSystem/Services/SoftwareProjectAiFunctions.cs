@@ -25,7 +25,7 @@ public sealed class SoftwareProjectAiFunctions(
 
         provider.RegisterPromptAddition(
             "C/C++ projects in ONE WARE Studio are .swproj files (build, run and debug with gcc/clang, " +
-            "optionally CMake). Use cpp_create_project / cpp_open_project for them; for a plain directory " +
+            "optionally CMake or Make). Use cpp_create_project / cpp_open_project for them; for a plain directory " +
             "without project file use folder_open_project.");
     }
 
@@ -104,8 +104,8 @@ public sealed class SoftwareProjectAiFunctions(
 
             builder.AppendLine(
                 $"Build systems: '{SoftwareProjectRoot.BuildSystemSimple}' (IDE compiles every source file and " +
-                $"links one executable) or '{SoftwareProjectRoot.BuildSystemCMake}' (needs a CMakeLists.txt and " +
-                "cmake on PATH).");
+                $"links one executable), '{SoftwareProjectRoot.BuildSystemCMake}' (needs a CMakeLists.txt and " +
+                $"cmake on PATH), or '{SoftwareProjectRoot.BuildSystemMake}' (runs a configured Makefile).");
             builder.Append($"Default projects directory: {paths.ProjectsDirectory}");
             return builder.ToString();
         });
@@ -189,6 +189,14 @@ public sealed class SoftwareProjectAiFunctions(
             builder.AppendLine($"ProjectFile: {project.ProjectFilePath}");
             builder.AppendLine($"RootFolder: {project.RootFolderPath}");
             builder.AppendLine($"BuildSystem: {project.BuildSystem}");
+            if (project.UsesMake)
+            {
+                builder.AppendLine($"Makefile: {project.MakefilePath}");
+                AppendOptional(builder, "MakeBuildTarget", project.MakeBuildTarget);
+                AppendOptional(builder, "MakeCleanTarget", project.MakeCleanTarget);
+                AppendOptional(builder, "MakeArtifactPath", project.MakeArtifactPath);
+                builder.AppendLine($"MakeArtifactType: {project.MakeArtifactType}");
+            }
             builder.AppendLine($"Kit: {project.Kit ?? "auto"} -> {(kit == null ? "no compiler found" : $"{kit.Id} ({kit.Name})")}");
             builder.AppendLine($"Configuration: {project.Configuration}");
             builder.AppendLine($"OutputName: {project.OutputName}");

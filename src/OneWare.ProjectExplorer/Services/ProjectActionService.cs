@@ -29,6 +29,8 @@ public class ProjectActionService(
 
     public event EventHandler? StateChanged;
 
+    public void RefreshAvailability() => StateChanged?.Invoke(this, EventArgs.Empty);
+
     public event EventHandler<ProjectActionCompletedEventArgs>? ActionCompleted;
 
     public void RegisterProvider<T>() where T : IProjectActionProvider

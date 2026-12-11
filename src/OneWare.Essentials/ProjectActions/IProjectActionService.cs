@@ -36,6 +36,11 @@ public interface IProjectActionService
     event EventHandler? StateChanged;
 
     /// <summary>
+    /// Notifies action controls that project settings affecting availability have changed.
+    /// </summary>
+    void RefreshAvailability() { }
+
+    /// <summary>
     /// Raised after an action finished (successfully or not).
     /// </summary>
     event EventHandler<ProjectActionCompletedEventArgs>? ActionCompleted;
