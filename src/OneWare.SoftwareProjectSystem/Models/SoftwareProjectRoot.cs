@@ -14,6 +14,11 @@ public class SoftwareProjectRoot : UniversalProjectRoot
 
     public const string BuildSystemSimple = "simple";
     public const string BuildSystemCMake = "cmake";
+    public const string BuildSystemMake = "make";
+
+    public const string MakeArtifactOther = "other";
+    public const string MakeArtifactHost = "host";
+    public const string MakeArtifactElf = "elf";
 
     public const string ConfigurationDebug = "Debug";
     public const string ConfigurationRelease = "Release";
@@ -25,7 +30,8 @@ public class SoftwareProjectRoot : UniversalProjectRoot
         Icon = new IconModel("SoftwareProject");
 
         RegisterProjectEntryModification(x =>
-            x.TextOpacity = x is IProjectFile file && IsCompileExcluded(file.RelativePath) ? 0.5f : 1.0f);
+            x.TextOpacity = BuildSystem.Equals(BuildSystemSimple, StringComparison.OrdinalIgnoreCase) &&
+                            x is IProjectFile file && IsCompileExcluded(file.RelativePath) ? 0.5f : 1.0f);
     }
 
     public override string ProjectTypeId => ProjectType;
@@ -58,6 +64,38 @@ public class SoftwareProjectRoot : UniversalProjectRoot
     {
         get => Properties.GetString("buildSystem") ?? BuildSystemSimple;
         set => SetText("buildSystem", value);
+    }
+
+    public bool UsesMake => BuildSystem.Equals(BuildSystemMake, StringComparison.OrdinalIgnoreCase);
+
+    public string MakefilePath
+    {
+        get => Properties.GetString("makefile") is { Length: > 0 } path ? path : "Makefile";
+        set => SetText("makefile", value);
+    }
+
+    public string? MakeBuildTarget
+    {
+        get => Properties.GetString("makeBuildTarget");
+        set => SetText("makeBuildTarget", value);
+    }
+
+    public string? MakeCleanTarget
+    {
+        get => Properties.GetString("makeCleanTarget");
+        set => SetText("makeCleanTarget", value);
+    }
+
+    public string? MakeArtifactPath
+    {
+        get => Properties.GetString("makeArtifactPath");
+        set => SetText("makeArtifactPath", value);
+    }
+
+    public string MakeArtifactType
+    {
+        get => Properties.GetString("makeArtifactType") ?? MakeArtifactOther;
+        set => SetText("makeArtifactType", value);
     }
 
     /// <summary>

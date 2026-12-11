@@ -18,6 +18,8 @@ public class SoftwareProjectSystemModule : OneWareModuleBase
     public override void RegisterServices(IServiceCollection services)
     {
         services.AddSingleton<ToolchainKitService>();
+        services.AddSingleton<MakeExecutionService>();
+        services.AddSingleton<MakeExplorerContextMenu>();
         services.AddSingleton<SoftwareProjectManager>();
         services.AddSingleton<SoftwareProjectActionProvider>();
         services.AddSingleton<SoftwareProjectFactory>();
@@ -31,6 +33,7 @@ public class SoftwareProjectSystemModule : OneWareModuleBase
         var manager = serviceProvider.Resolve<SoftwareProjectManager>();
         var windowService = serviceProvider.Resolve<IWindowService>();
         var projectExplorerService = serviceProvider.Resolve<IProjectExplorerService>();
+        serviceProvider.Resolve<MakeExplorerContextMenu>().Register();
 
         serviceProvider.Resolve<IProjectManagerService>()
             .RegisterProjectManager(SoftwareProjectRoot.ProjectType, manager);

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using OneWare.Essentials.Controls;
 using OneWare.Essentials.Extensions;
 using OneWare.Essentials.Models;
+using OneWare.Essentials.ProjectActions;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
 using OneWare.Settings.ViewModels;
@@ -22,6 +23,11 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
     private readonly Dictionary<string, SettingsCollectionViewModel> _categories = new();
     private readonly ComboBoxSetting _buildSystem;
     private readonly TextBoxSetting _cmakeArguments;
+    private readonly TextBoxSetting _makefile;
+    private readonly TextBoxSetting _makeBuildTarget;
+    private readonly TextBoxSetting _makeCleanTarget;
+    private readonly TextBoxSetting _makeArtifactPath;
+    private readonly ComboBoxSetting _makeArtifactType;
     private readonly ListBoxSetting _compileExcluded;
     private readonly ListBoxSetting _compilerFlags;
     private readonly ComboBoxSetting _configuration;
@@ -37,17 +43,20 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
     private readonly ILogger _logger;
     private readonly TextBoxSetting _output;
     private readonly IProjectExplorerService _projectExplorerService;
+    private readonly IProjectActionService _projectActionService;
     private readonly TextBoxSetting _runArguments;
 
     private string? _selectedCategory;
     private SettingsCollectionViewModel? _settingsCollection;
 
     public SoftwareProjectSettingsViewModel(SoftwareProjectRoot root, ILogger logger,
-        IProjectExplorerService projectExplorerService, ToolchainKitService kitService)
+        IProjectExplorerService projectExplorerService, ToolchainKitService kitService,
+        IProjectActionService projectActionService)
     {
         Root = root;
         _logger = logger;
         _projectExplorerService = projectExplorerService;
+        _projectActionService = projectActionService;
         Title = $"{root.Header} Settings";
 
         kitService.Refresh();
@@ -55,12 +64,13 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
         if (root.Kit != null && !kits.Contains(root.Kit)) kits.Add(root.Kit);
 
         _buildSystem = new ComboBoxSetting("Build System", root.BuildSystem,
-            [SoftwareProjectRoot.BuildSystemSimple, SoftwareProjectRoot.BuildSystemCMake])
+            [SoftwareProjectRoot.BuildSystemSimple, SoftwareProjectRoot.BuildSystemCMake, SoftwareProjectRoot.BuildSystemMake])
         {
             MarkdownDocumentation =
                 "How the project is built.\n\n" +
                 "- `simple`: OneWare calls the compiler for every source file in the project (incremental, parallel)\n" +
-                "- `cmake`: uses the `CMakeLists.txt` in the project root"
+                "- `cmake`: uses the `CMakeLists.txt` in the project root\n" +
+                "- `make`: runs the selected Makefile; compiler, linker and configuration settings are controlled by the Makefile"
         };
         _kit = new ComboBoxSetting("Toolchain", root.Kit ?? AutoKit, kits.ToArray<object>())
         {
@@ -122,6 +132,28 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
                 "Changing them reconfigures the build folder from scratch."
         };
 
+        _makefile = new TextBoxSetting("Makefile", root.MakefilePath, "Makefile")
+        {
+            MarkdownDocumentation = "Path to the Makefile relative to the project root. Make runs in its directory."
+        };
+        _makeBuildTarget = new TextBoxSetting("Build Target", root.MakeBuildTarget ?? "", "Make default")
+        {
+            MarkdownDocumentation = "A single target to build. Leave empty to use the Makefile's default target."
+        };
+        _makeCleanTarget = new TextBoxSetting("Clean Target", root.MakeCleanTarget ?? "", "Not configured")
+        {
+            MarkdownDocumentation = "A single target to clean. Clean is unavailable when this is empty."
+        };
+        _makeArtifactPath = new TextBoxSetting("Artifact Path", root.MakeArtifactPath ?? "", "Relative to project root")
+        {
+            MarkdownDocumentation = "Optional path to the artifact produced by Make, relative to the project root."
+        };
+        _makeArtifactType = new ComboBoxSetting("Artifact Type", root.MakeArtifactType,
+            [SoftwareProjectRoot.MakeArtifactOther, SoftwareProjectRoot.MakeArtifactHost, SoftwareProjectRoot.MakeArtifactElf])
+        {
+            MarkdownDocumentation = "Choose `host` only for a program that can run locally; `elf` denotes firmware."
+        };
+
         _runArguments = new TextBoxSetting("Run Arguments", root.RunArguments ?? "", "")
         {
             MarkdownDocumentation = "Command line arguments passed to the program on Run and Debug."
@@ -137,7 +169,8 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
         {
             MarkdownDocumentation =
                 "Glob patterns or relative paths that are **excluded** from the project file set.\n\n" +
-                "Excluded files are hidden from the project explorer and never compiled."
+                "Excluded files are hidden from the project explorer and skipped by the simple build. " +
+                "CMake and Make control their own source files."
         };
         _compileExcluded = new ListBoxSetting("Build Excluded", GetArray("compileExcluded"))
         {
@@ -150,6 +183,7 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
         AddCategory("Compiler", _cStandard, _cxxStandard, _includeDirectories, _defines, _compilerFlags);
         AddCategory("Linker", _linkerFlags, _libraries);
         AddCategory("CMake", _cmakeArguments);
+        AddCategory("Make", _makefile, _makeBuildTarget, _makeCleanTarget, _makeArtifactPath, _makeArtifactType);
         AddCategory("Run", _runArguments);
         AddCategory("Files", _include, _exclude, _compileExcluded);
 
@@ -181,6 +215,18 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
     {
         try
         {
+            if (string.Equals(_buildSystem.Value.ToString(), SoftwareProjectRoot.BuildSystemMake,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                var makefile = MakeExecutionService.ResolveProjectPath(Root.RootFolderPath, Text(_makefile) ?? "Makefile");
+                if (Text(_makeArtifactPath) is { } artifact)
+                    MakeExecutionService.ResolveProjectPath(Root.RootFolderPath, artifact);
+                MakeExecutionService.BuildCommand(Path.GetFileName(makefile), Text(_makeBuildTarget),
+                    OperatingSystem.IsWindows());
+                MakeExecutionService.BuildCommand(Path.GetFileName(makefile), Text(_makeCleanTarget),
+                    OperatingSystem.IsWindows());
+            }
+
             Root.BuildSystem = _buildSystem.Value.ToString() ?? SoftwareProjectRoot.BuildSystemSimple;
             var kit = _kit.Value.ToString();
             Root.Kit = kit == AutoKit ? null : kit;
@@ -196,6 +242,11 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
             Root.SetList("libraries", _libraries.Items);
             Root.SetList("cmakeArguments",
                 Text(_cmakeArguments)?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? []);
+            Root.MakefilePath = Text(_makefile) ?? "Makefile";
+            Root.MakeBuildTarget = Text(_makeBuildTarget);
+            Root.MakeCleanTarget = Text(_makeCleanTarget);
+            Root.MakeArtifactPath = Text(_makeArtifactPath);
+            Root.MakeArtifactType = _makeArtifactType.Value.ToString() ?? SoftwareProjectRoot.MakeArtifactOther;
 
             // An empty include list would hide every file, so it is kept as an empty array on purpose.
             Root.Properties.SetNode("include", ToArray(_include.Items));
@@ -206,6 +257,7 @@ public class SoftwareProjectSettingsViewModel : FlexibleWindowViewModelBase
 
             // Include / exclude changes need the file tree to be rebuilt.
             await _projectExplorerService.ReloadProjectAsync(Root);
+            _projectActionService.RefreshAvailability();
 
             Close(window);
         }

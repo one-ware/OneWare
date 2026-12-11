@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Input;
+using DynamicData.Binding;
 using Microsoft.Extensions.Logging;
 using OneWare.Essentials.Enums;
 using OneWare.Essentials.Extensions;
@@ -13,6 +14,7 @@ using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
+using OneWare.ProjectExplorer.Models;
 using OneWare.ProjectExplorer.Services;
 
 namespace OneWare.ProjectExplorer.ViewModels;
@@ -62,8 +64,43 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
         _recentProjectsFile = Path.Combine(_paths.AppDataDirectory, "RecentProjects.json");
 
         Id = "ProjectExplorer";
+
+        _settingsService.Register(ExplorerModeSettingKey, (int)ProjectExplorerMode.Projects);
+        _settingsService.Bind(ExplorerModeSettingKey, this.WhenValueChanged(x => x.ExplorerModeIndex))
+            .Subscribe(x => ExplorerModeIndex = x);
         
         ApplicationStateService.RegisterShutdownTask(ShutdownAsync);
+    }
+
+    public const string ExplorerModeSettingKey = "ProjectExplorer_Mode";
+
+    /// <summary>
+    ///     Selected explorer mode as index (bound to the segmented control in the tool header).
+    /// </summary>
+    public int ExplorerModeIndex
+    {
+        get;
+        set
+        {
+            value = Math.Clamp(value, 0, 1);
+            if (!SetProperty(ref field, value)) return;
+            OnPropertyChanged(nameof(ExplorerMode));
+            ApplyExplorerMode();
+        }
+    }
+
+    public ProjectExplorerMode ExplorerMode
+    {
+        get => (ProjectExplorerMode)ExplorerModeIndex;
+        set => ExplorerModeIndex = (int)value;
+    }
+
+    private void ApplyExplorerMode()
+    {
+        Title = ExplorerMode == ProjectExplorerMode.Files ? "Files Explorer" : "Projects Explorer";
+
+        foreach (var project in Projects)
+            project.ShowAllFiles = ExplorerMode == ProjectExplorerMode.Files;
     }
 
     public IApplicationStateService ApplicationStateService { get; }
@@ -84,11 +121,12 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     public override void InitializeContent()
     {
         base.InitializeContent();
-        Title = "Explorer";
+        ApplyExplorerMode();
     }
 
     public override void AddProject(IProjectRoot project)
     {
+        project.ShowAllFiles = ExplorerMode == ProjectExplorerMode.Files;
         base.AddProject(project);
         _fileWatchService.RegisterProject(project);
     }
