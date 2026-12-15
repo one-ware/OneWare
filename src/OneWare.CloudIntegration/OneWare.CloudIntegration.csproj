@@ -3,6 +3,7 @@
     <Import Project="..\..\build\props\OneWare.Module.props"/>
     <Import Project="..\..\build\props\Devlooped.CredentialManager.props"/>
     <Import Project="..\..\build\props\RestSharp.props"/>
+    <Import Project="..\..\build\props\Microsoft.Bcl.Cryptography.props"/>
     
     <ItemGroup>
         <ProjectReference Include="..\OneWare.Essentials\OneWare.Essentials.csproj"/>

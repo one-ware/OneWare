@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using OneWare.Essentials.Extensions;
+using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
@@ -584,12 +585,9 @@ internal static class AiBuiltInFunctions
         var projectRoot = projectExplorerService.ActiveProject?.FullPath;
         if (string.IsNullOrEmpty(projectRoot)) return false;
 
-        var normalizedRoot = Path.GetFullPath(projectRoot);
-        var normalizedPath = Path.GetFullPath(resolvedPath);
-
-        return normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar,
-                   StringComparison.OrdinalIgnoreCase)
-               || string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        // Resolve symbolic links: a link inside the project (e.g. from a cloned repository) that points
+        // elsewhere must not let reads and edits outside the workspace skip the confirmation.
+        return ProcessHelper.IsPathInside(resolvedPath, projectRoot);
     }
 
     private static int? TryGetIntArgument(Microsoft.Extensions.AI.AIFunctionArguments arguments, string name)
