@@ -218,6 +218,54 @@ public sealed class FpgaModel : ObservableObject, IHardwareModel
         if (added) VisibleNodeModels.Add(model);
     }
 
+    /// <summary>
+    /// Replaces all nodes with <paramref name="nodes"/>. Pin connections are kept for nodes that still exist
+    /// (matched by name); connections to removed nodes are dropped.
+    /// </summary>
+    public void ReplaceNodes(IEnumerable<FpgaNode> nodes)
+    {
+        var connections = PinModels.Values
+            .Where(x => x.ConnectedNode != null)
+            .Select(x => (pin: x, nodeName: x.ConnectedNode!.Node.Name))
+            .ToList();
+
+        var selectedNodeName = SelectedNodeModel?.Node.Name;
+        SelectedNodeModel = null;
+
+        foreach (var (pin, _) in connections)
+        {
+            pin.ConnectedNode!.ConnectedPin = null;
+            pin.ConnectedNode = null;
+        }
+
+        NodeModels.Clear();
+        VisibleNodeModels.Clear();
+
+        foreach (var node in nodes) AddNode(node);
+
+        var lostConnection = false;
+        foreach (var (pin, nodeName) in connections)
+        {
+            if (NodeModels.TryGetValue(nodeName, out var nodeModel) && nodeModel.ConnectedPin == null)
+            {
+                pin.ConnectedNode = nodeModel;
+                nodeModel.ConnectedPin = pin;
+            }
+            else
+            {
+                lostConnection = true;
+            }
+        }
+
+        if (selectedNodeName != null && NodeModels.TryGetValue(selectedNodeName, out var selected))
+            SelectedNodeModel = selected;
+
+        ConnectCommand.NotifyCanExecuteChanged();
+        DisconnectCommand.NotifyCanExecuteChanged();
+
+        if (lostConnection) NodeDisconnected?.Invoke(this, EventArgs.Empty);
+    }
+
     private void AddInterface(HardwareInterface fpgaInterface)
     {
         var model = new HardwareInterfaceModel(fpgaInterface, this);

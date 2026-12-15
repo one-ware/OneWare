@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using OneWare.Essentials.Services;
 using OneWare.OssCadSuiteIntegration.Tools;
+using OneWare.UniversalFpgaProjectSystem.Fpga;
 using OneWare.UniversalFpgaProjectSystem.Models;
 using OneWare.UniversalFpgaProjectSystem.Services;
 
@@ -85,6 +86,13 @@ public class YosysToolchain(YosysService yosysService) : IFpgaToolchain
     public virtual Task<bool> CompileAsync(UniversalFpgaProjectRoot project, FpgaModel fpga)
     {
         return yosysService.CompileAsync(project, fpga);
+    }
+
+    public virtual bool SupportsNetlistNodes => true;
+
+    public virtual Task<IEnumerable<FpgaNode>?> ExtractNetlistNodesAsync(UniversalFpgaProjectRoot project)
+    {
+        return yosysService.ExtractNetlistNodesAsync(project);
     }
 
     public virtual Task<bool> SynthesisAsync(UniversalFpgaProjectRoot project, FpgaModel fpga)
