@@ -21,6 +21,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
 
     private CancellationTokenSource? _loadCancellation;
 
+    private bool _isLoading;
     protected ProjectFolder(string header, IProjectFolder? topFolder) : base(header,
         topFolder)
     {
@@ -42,7 +43,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         {
             IsExpanded = false;
 
-            if (!Root.IsPathIncluded(FullPath))
+            if (!Root.IsPathVisible(FullPath))
             {
                 TopFolder?.Remove(this);
             }
@@ -278,6 +279,91 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         }
     }
 
+    /// <summary>
+    ///     Directories shown in the explorer (full paths, non recursive). Respects <see cref="IProjectRoot.ShowAllFiles" />.
+    /// </summary>
+    protected IEnumerable<string> GetVisibleDirectoryPaths()
+    {
+        if (!Root.ShowAllFiles)
+            return GetDirectories("*", false).Select(x => Path.Combine(FullPath, x));
+
+        return Directory.EnumerateDirectories(FullPath, "*", VisibleEnumerationOptions);
+    }
+
+    /// <summary>
+    ///     Files shown in the explorer (full paths, non recursive). Respects <see cref="IProjectRoot.ShowAllFiles" />.
+    /// </summary>
+    protected IEnumerable<string> GetVisibleFilePaths()
+    {
+        if (!Root.ShowAllFiles)
+            return GetFiles("*", false).Select(x => Path.Combine(FullPath, x));
+
+        return Directory.EnumerateFiles(FullPath, "*", VisibleEnumerationOptions);
+    }
+
+    private static EnumerationOptions VisibleEnumerationOptions => new()
+    {
+        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false
+    };
+
+    /// <summary>
+    ///     Reconciles the loaded children with the currently visible entries on disk without
+    ///     collapsing expanded folders.
+    /// </summary>
+    protected async Task RefreshVisibleChildrenAsync(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested) return;
+
+        // Collapsed, not yet loaded folders only hold a placeholder; roots are preloaded and need reconciling
+        if (!IsExpanded && Children?.Any(x => x is LoadingDummyNode) == true) return;
+
+        if (_isLoading)
+        {
+            await LoadContentAsync();
+            return;
+        }
+
+        if (!Directory.Exists(FullPath)) return;
+
+        HashSet<string> folderNames;
+        HashSet<string> fileNames;
+        try
+        {
+            folderNames = GetVisibleDirectoryPaths().Select(x => Path.GetFileName(x))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            fileNames = GetVisibleFilePaths().Select(x => Path.GetFileName(x))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>()?.Error(e.Message, e);
+            return;
+        }
+
+        Children ??= [];
+
+        foreach (var child in Children.OfType<IProjectEntry>().ToList())
+        {
+            var visible = child is IProjectFolder
+                ? folderNames.Remove(child.Name)
+                : fileNames.Remove(child.Name);
+
+            // Keep entries for missing files (LoadingFailed) like before
+            if (!visible && !child.LoadingFailed) Children.Remove(child);
+        }
+
+        foreach (var name in folderNames) Insert(ConstructNewProjectFolder(name, this));
+        foreach (var name in fileNames) Insert(ConstructNewProjectFile(name, this));
+
+        foreach (var folder in Children.OfType<ProjectFolder>().ToList())
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            await folder.RefreshVisibleChildrenAsync(cancellationToken);
+        }
+    }
+
     private void InitFolder()
     {
         OnIsExpandedChanged(false);
@@ -314,7 +400,20 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         CancelLoad();
         _loadCancellation = new CancellationTokenSource();
         var cancellationToken = _loadCancellation.Token;
+        _isLoading = true;
 
+        try
+        {
+            await LoadContentCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested) _isLoading = false;
+        }
+    }
+
+    private async Task LoadContentCoreAsync(CancellationToken cancellationToken)
+    {
         if (Children?.Count > 0)
         {
             Children.Clear();
@@ -354,7 +453,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
     private async IAsyncEnumerable<IProjectFolder> EnumerateFoldersAsync(int batchSize,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var matches = GetDirectories("*", false);
+        var matches = GetVisibleDirectoryPaths();
 
         int count = 0;
 
@@ -377,7 +476,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
     private async IAsyncEnumerable<IProjectFile> EnumerateFilesAsync(int batchSize,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var matches = GetFiles("*", false);
+        var matches = GetVisibleFilePaths();
 
         int count = 0;
 
@@ -399,6 +498,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
 
     private void CancelLoad()
     {
+        _isLoading = false;
         _loadCancellation?.Cancel();
         _loadCancellation?.Dispose();
         _loadCancellation = null;

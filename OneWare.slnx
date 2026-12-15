@@ -143,6 +143,7 @@
     <Project Path="tests/OneWare.Essentials.UnitTests/OneWare.Essentials.UnitTests.csproj" />
     <Project Path="tests/OneWare.PackageManager.UnitTests/OneWare.PackageManager.UnitTests.csproj" />
     <Project Path="tests/OneWare.ProjectExplorer.UnitTests/OneWare.ProjectExplorer.UnitTests.csproj" />
+    <Project Path="tests/OneWare.ProjectSystem.UnitTests/OneWare.ProjectSystem.UnitTests.csproj" />
     <Project Path="tests/OneWare.Python.UnitTests/OneWare.Python.UnitTests.csproj" />
     <Project Path="tests/OneWare.SearchList.UnitTests/OneWare.SearchList.UnitTests.csproj" />
     <Project Path="tests/OneWare.SoftwareProjectSystem.UnitTests/OneWare.SoftwareProjectSystem.UnitTests.csproj" />

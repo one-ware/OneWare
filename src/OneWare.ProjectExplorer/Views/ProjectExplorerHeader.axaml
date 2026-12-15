@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:viewModels="clr-namespace:OneWare.ProjectExplorer.ViewModels"
+             x:Class="OneWare.ProjectExplorer.Views.ProjectExplorerHeader"
+             x:DataType="viewModels:ProjectExplorerViewModel">
+    <!-- Explorer-specific look of the switch. The host (Dock.axaml) marks the header of an active tool with
+         ContentControl.tool-header-content.active, which is an accent surface. -->
+    <UserControl.Styles>
+        <!-- Inactive header: normal track, the selected segment uses a neutral surface instead of the accent -->
+        <Style Selector="controls|SegmentedControlItem:selected">
+            <Setter Property="Background" Value="{DynamicResource ThemeExplorerInactiveSegmentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
+        </Style>
+        <Style Selector="controls|SegmentedControlItem:selected:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ThemeExplorerInactiveSegmentBrush}" />
+        </Style>
+        <!-- Active header: dark track with an accent tint (like the explorer's selected row) -->
+        <Style Selector="ContentControl.tool-header-content.active ThemeVariantScope#SegmentScope">
+            <Setter Property="RequestedThemeVariant" Value="Dark" />
+        </Style>
+        <Style Selector="ContentControl.tool-header-content.active Border#SegmentTrack">
+            <Setter Property="Background" Value="{DynamicResource ThemeControlLowBrush}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadius}" />
+        </Style>
+        <Style Selector="ContentControl.tool-header-content.active controls|SegmentedControl">
+            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="ContentControl.tool-header-content.active controls|SegmentedControlItem">
+            <Setter Property="Foreground" Value="{DynamicResource HighlightForegroundBrush}" />
+        </Style>
+        <Style Selector="ContentControl.tool-header-content.active controls|SegmentedControlItem:selected">
+            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource HighlightForegroundBrush}" />
+        </Style>
+        <Style Selector="ContentControl.tool-header-content.active controls|SegmentedControlItem:selected:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Shown instead of the tool title: "[Projects | Files] Explorer" -->
+    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <ThemeVariantScope Name="SegmentScope" VerticalAlignment="Center">
+            <Border Name="SegmentTrack">
+                <controls:SegmentedControl Classes="small"
+                                           SelectedIndex="{Binding ExplorerModeIndex, Mode=TwoWay}">
+                    <controls:SegmentedControlItem Content="Projects"
+                                                   ToolTip.Tip="Show only the files that belong to the projects" />
+                    <controls:SegmentedControlItem Content="Files"
+                                                   ToolTip.Tip="Show all files in the project folders" />
+                </controls:SegmentedControl>
+            </Border>
+        </ThemeVariantScope>
+        <TextBlock Text="Explorer" VerticalAlignment="Center" IsHitTestVisible="False" />
+    </StackPanel>
+</UserControl>

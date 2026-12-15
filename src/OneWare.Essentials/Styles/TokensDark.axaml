@@ -3,6 +3,7 @@
 
     <!-- Original OneWare dark palette. Surfaces: ControlLow (editors/lists) < ControlMid (inputs) < Background (panels) < Elevated (cards/popups) -->
     <Color x:Key="ThemeBackgroundColor">#FF303030</Color>
+    <Color x:Key="ThemeExplorerInactiveSegmentColor">#FF3F3F3F</Color>
     <Color x:Key="ThemeBorderLowColor">#FF505050</Color>
     <Color x:Key="ThemeBorderMidColor">#FF808080</Color>
     <Color x:Key="ThemeBorderHighColor">#FFA0A0A0</Color>
@@ -20,6 +21,7 @@
     <Color x:Key="ThemeElevatedColor">#FF363636</Color>
 
     <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="{StaticResource ThemeBackgroundColor}" />
+    <SolidColorBrush x:Key="ThemeExplorerInactiveSegmentBrush" Color="{StaticResource ThemeExplorerInactiveSegmentColor}" />
     <SolidColorBrush x:Key="ThemeBackgroundBrushOp" Color="{StaticResource ThemeBackgroundColor}" Opacity="0.9" />
     <SolidColorBrush x:Key="ThemeBorderLowBrush" Color="{StaticResource ThemeBorderLowColor}" />
     <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="{StaticResource ThemeBorderMidColor}" />
