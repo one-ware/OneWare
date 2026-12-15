@@ -25,6 +25,8 @@ public class SoftwareProjectActionProvider(
     IMainDockService mainDockService,
     DebuggerViewModel debuggerViewModel,
     IServiceProvider serviceProvider,
+    MakeExecutionService makeExecutionService,
+    IProjectExplorerService explorer,
     ILogger logger) : IProjectActionProvider
 {
     public const string ProviderId = "software";
@@ -41,8 +43,12 @@ public class SoftwareProjectActionProvider(
 
         return kind switch
         {
-            ProjectActionKind.Build or ProjectActionKind.Clean => true,
-            ProjectActionKind.Run or ProjectActionKind.Debug => kitService.GetKitForProject(root) is not { IsHost: false },
+            ProjectActionKind.Build => true,
+            ProjectActionKind.Clean => !root.UsesMake || !string.IsNullOrWhiteSpace(root.MakeCleanTarget),
+            ProjectActionKind.Run or ProjectActionKind.Debug => root.UsesMake
+                ? root.MakeArtifactType == SoftwareProjectRoot.MakeArtifactHost &&
+                  !string.IsNullOrWhiteSpace(root.MakeArtifactPath)
+                : kitService.GetKitForProject(root) is not { IsHost: false },
             _ => false
         };
     }
@@ -70,6 +76,9 @@ public class SoftwareProjectActionProvider(
     private async Task<ProjectActionResult> BuildAsync(SoftwareProjectRoot root, CancellationToken cancellationToken)
     {
         errorService.Clear(ErrorSource);
+
+        if (root.UsesMake)
+            return await ExecuteMakeAsync(root, root.MakeBuildTarget, true, cancellationToken);
 
         var kit = kitService.GetKitForProject(root);
         if (kit == null)
@@ -127,6 +136,13 @@ public class SoftwareProjectActionProvider(
     private async Task<ProjectActionResult> CleanAsync(SoftwareProjectRoot root, CancellationToken cancellationToken)
     {
         errorService.Clear(ErrorSource);
+        if (root.UsesMake)
+        {
+            if (string.IsNullOrWhiteSpace(root.MakeCleanTarget))
+                return ProjectActionResult.Failed("No Make clean target is configured.");
+            return await ExecuteMakeAsync(root, root.MakeCleanTarget, false, cancellationToken);
+        }
+
         var kit = kitService.GetKitForProject(root) ?? new ToolchainKit("none", "None", "cc", "c++");
         var request = CreateRequest(root, kit, _ => { });
 
@@ -142,6 +158,66 @@ public class SoftwareProjectActionProvider(
         }
 
         return ProjectActionResult.Succeeded();
+    }
+
+    private async Task<ProjectActionResult> ExecuteMakeAsync(SoftwareProjectRoot root, string? target, bool build,
+        CancellationToken cancellationToken)
+    {
+        if (!await explorer.SaveOpenFilesForProjectAsync(root))
+        {
+            const string message = "Make was not started because project files could not be saved.";
+            logger.Error(message);
+            return ProjectActionResult.Failed(message);
+        }
+
+        string makefile;
+        string? artifactPath;
+        try
+        {
+            makefile = MakeExecutionService.ResolveProjectPath(root.RootFolderPath, root.MakefilePath);
+            artifactPath = build && !string.IsNullOrWhiteSpace(root.MakeArtifactPath)
+                ? MakeExecutionService.ResolveProjectPath(root.RootFolderPath, root.MakeArtifactPath)
+                : null;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            logger.Error(e.Message, e);
+            return ProjectActionResult.Failed(e.Message);
+        }
+
+        var result = await makeExecutionService.ExecuteAsync(makefile, target, root.Header, cancellationToken);
+        if (build)
+        {
+            var diagnostics = new List<CompilerDiagnostic>();
+            foreach (var line in result.Output.Split('\n'))
+                if (GccDiagnosticParser.TryParse(line.TrimEnd('\r'), Path.GetDirectoryName(makefile)!, out var diagnostic))
+                    diagnostics.Add(diagnostic);
+            PublishDiagnostics(root, diagnostics);
+        }
+
+        if (!result.Success)
+        {
+            logger.Error(result.Message ?? "Make failed.");
+            return ProjectActionResult.Failed(result.Message);
+        }
+
+        if (artifactPath == null)
+            return ProjectActionResult.Succeeded();
+
+        if (!File.Exists(artifactPath))
+        {
+            var message = $"Make succeeded, but the configured artifact was not found: {artifactPath}";
+            logger.Warning(message);
+            return ProjectActionResult.Succeeded();
+        }
+
+        var kind = root.MakeArtifactType switch
+        {
+            SoftwareProjectRoot.MakeArtifactHost => BuildArtifactKind.Executable,
+            SoftwareProjectRoot.MakeArtifactElf => BuildArtifactKind.Elf,
+            _ => BuildArtifactKind.Other
+        };
+        return ProjectActionResult.Succeeded([new BuildArtifact(kind, artifactPath, "Make")]);
     }
 
     private async Task<ProjectActionResult> RunAsync(SoftwareProjectRoot root, CancellationToken cancellationToken)
@@ -160,8 +236,17 @@ public class SoftwareProjectActionProvider(
             : $"'{executable.Replace("'", "'\\''")}'";
         if (!string.IsNullOrWhiteSpace(root.RunArguments)) command += " " + root.RunArguments;
 
-        await terminal.ExecuteInTerminalAsync(command, $"swproj-run-{root.FullPath}", root.Header,
+        var result = await terminal.ExecuteInTerminalAsync(command, $"swproj-run-{root.FullPath}", root.Header,
             root.RootFolderPath, true, null, null, cancellationToken);
+
+        if (root.UsesMake && (cancellationToken.IsCancellationRequested || result.TimedOut || result.ExitCode != 0))
+        {
+            var message = cancellationToken.IsCancellationRequested ? "Run was cancelled."
+                : result.TimedOut ? "Run timed out or the terminal could not be started."
+                : $"Program exited with code {result.ExitCode}.";
+            logger.Error(message);
+            return ProjectActionResult.Failed(message);
+        }
 
         return ProjectActionResult.Succeeded();
     }

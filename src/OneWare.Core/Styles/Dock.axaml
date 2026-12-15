@@ -273,9 +273,28 @@
                                  DockProperties.IsDockTarget="True">
                     <Panel IsVisible="{Binding !!VisibleDockables.Count}">
                         <Border Classes="dock-card">
-                            <ToolChromeControl IsActive="{Binding IsActive}">
-                                <ToolControl />
-                            </ToolChromeControl>
+                            <Panel Name="PART_ToolChromePanel">
+                                <ToolChromeControl IsActive="{Binding IsActive}">
+                                    <ToolControl />
+                                </ToolChromeControl>
+                                <!-- Custom header of the active tool (ExtendedTool.HeaderContent), replaces the plain title -->
+                                <ContentControl Classes="tool-header-content"
+                                                Classes.active="{Binding IsActive}"
+                                                Content="{Binding ((viewModels:IExtendedTool)ActiveDockable).HeaderContent, FallbackValue={x:Null}}">
+                                    <ContentControl.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="$self.Content" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                                <Binding Path="GripMode" Converter="{x:Static GripModeConverters.IsVisibleVisibleConverter}" />
+                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                    <Binding ElementName="PART_ToolChromePanel" Path="IsPointerOver" />
+                                                    <Binding Path="GripMode" Converter="{x:Static GripModeConverters.IsVisibleAutoHideOrVisibleConverter}" />
+                                                </MultiBinding>
+                                            </MultiBinding>
+                                        </MultiBinding>
+                                    </ContentControl.IsVisible>
+                                </ContentControl>
+                            </Panel>
                         </Border>
                         <Border Classes="dock-card-outline" />
                         <Border Classes="dock-card-header-outline">
@@ -403,6 +422,25 @@
     <Style Selector="ToolChromeControl /template/ TextBlock#PART_Title">
         <Setter Property="Margin" Value="0 0 8 0" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Tools with ExtendedTool.HeaderContent show it (ContentControl.tool-header-content) instead of the title -->
+    <Style Selector="ToolDockControl ToolChromeControl /template/ TextBlock#PART_Title" x:DataType="controls1:IToolDock">
+        <Setter Property="IsVisible"
+                Value="{Binding ((viewModels:IExtendedTool)ActiveDockable).HeaderContent, Converter={x:Static ObjectConverters.IsNull}, FallbackValue=True}" />
+    </Style>
+
+    <!-- Sits exactly over the title area of the tool header (header height without the separator) -->
+    <Style Selector="ContentControl.tool-header-content">
+        <Setter Property="Height" Value="25" />
+        <Setter Property="Margin" Value="{DynamicResource DockToolChromeHeaderMargin}" />
+        <Setter Property="Padding" Value="0 0 60 0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="ContentControl.tool-header-content.active">
+        <Setter Property="Foreground" Value="{DynamicResource DockTabActiveForegroundBrush}" />
     </Style>
 
     <Style Selector="ToolControl /template/ Border#PART_Border">

@@ -177,6 +177,15 @@
                     <TabStripItem Content="Pill 2" />
                     <TabStripItem Content="Pill 3" />
                 </TabStrip>
+                <controls:SegmentedControl HorizontalAlignment="Left" SelectedIndex="0">
+                    <controls:SegmentedControlItem Content="Segment 1" />
+                    <controls:SegmentedControlItem Content="Segment 2" />
+                    <controls:SegmentedControlItem Content="Segment 3" />
+                </controls:SegmentedControl>
+                <controls:SegmentedControl Classes="small" HorizontalAlignment="Left" SelectedIndex="0">
+                    <controls:SegmentedControlItem Content="Small 1" />
+                    <controls:SegmentedControlItem Content="Small 2" />
+                </controls:SegmentedControl>
                 <TabControl>
                     <TabItem Header="Tab 1"><TextBlock Margin="8" Text="Tab content" /></TabItem>
                     <TabItem Header="Tab 2" />

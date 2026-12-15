@@ -32,6 +32,8 @@ public class ProjectExplorerModule : OneWareModuleBase
     {
         if (serviceProvider.Resolve<IProjectExplorerService>() is not ProjectExplorerViewModel vm) return;
 
+        vm.HeaderContent = new ProjectExplorerHeader { DataContext = vm };
+
         var dockService = serviceProvider.Resolve<IMainDockService>();
         var windowService = serviceProvider.Resolve<IWindowService>();
 

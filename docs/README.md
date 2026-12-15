@@ -86,6 +86,12 @@ list of available services.
 
 - Project types (`OneWare.FolderProjectSystem`, `OneWare.UniversalFpgaProjectSystem`) plug into
   `IProjectManagerService` and the project explorer.
+- The explorer header has a **Projects | Files** switch (`ProjectExplorerViewModel.ExplorerModeIndex`,
+  saved as the `ProjectExplorer_Mode` setting). "Projects" shows only files included in a project;
+  "Files" sets `IProjectRoot.ShowAllFiles` and shows every non-hidden file of the same roots. Switching
+  updates the tree in place, so expanded folders stay expanded.
+- Software projects can use a Makefile as their build system; Makefile targets can also be run from an opened
+  folder. See [C/C++ project actions](PluginDevelopment.md) for configuration and limitations.
 - Editors get language features from `ILanguageManager`: TextMate grammars for highlighting and
   `TypeAssistance` / language services (usually LSP servers) for completion, diagnostics and formatting.
 - External binaries such as language servers and toolchains are installed through the package manager

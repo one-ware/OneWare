@@ -68,6 +68,7 @@ public class SoftwareProjectManager : IProjectManager
     private void ConstructContextMenu(IReadOnlyList<IProjectExplorerNode> selected, IList<MenuItemModel> menuItems)
     {
         if (selected is [IProjectFile { Root: SoftwareProjectRoot fileRoot } file] &&
+            fileRoot.BuildSystem.Equals(SoftwareProjectRoot.BuildSystemSimple, StringComparison.OrdinalIgnoreCase) &&
             Build.SimpleBuildSystem.IsSource(file.RelativePath))
         {
             if (fileRoot.IsCompileExcluded(file.RelativePath))
