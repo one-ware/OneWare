@@ -151,32 +151,61 @@ public static class ProcessHelper
     {
         try
         {
-            var full = Path.GetFullPath(path);
-            var root = Path.GetPathRoot(full);
-            if (string.IsNullOrEmpty(root)) return full;
-
-            var current = root;
-
-            foreach (var segment in full[root.Length..]
-                         .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-            {
-                current = Path.Combine(current, segment);
-
-                for (var hop = 0; hop < MaxSymlinkHops; hop++)
-                {
-                    var target = new DirectoryInfo(current).LinkTarget ?? new FileInfo(current).LinkTarget;
-                    if (target == null) break;
-
-                    current = Path.GetFullPath(target, Path.GetDirectoryName(current) ?? root);
-                }
-            }
-
-            return current;
+            var hops = 0;
+            return Resolve(Path.GetFullPath(path), ref hops);
         }
         catch
         {
             return Path.GetFullPath(path);
         }
+    }
+
+    /// <summary>
+    /// True when <paramref name="path"/> is <paramref name="directory"/> or lies below it once all
+    /// symbolic links are resolved, so a link inside the directory that points elsewhere counts as outside.
+    /// </summary>
+    public static bool IsPathInside(string path, string directory)
+    {
+        var realDirectory = ResolveRealPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+        var realPath = ResolveRealPath(path).TrimEnd(Path.DirectorySeparatorChar);
+
+        return realPath.Equals(realDirectory, PathComparison) ||
+               realPath.StartsWith(realDirectory + Path.DirectorySeparatorChar, PathComparison);
+    }
+
+    // Like realpath(3): ".." in a link target is applied to the resolved directory, not to the link's
+    // spelling, so "link/.." leads where the file system goes rather than back to the link's folder.
+    private static string Resolve(string rootedPath, ref int hops)
+    {
+        var root = Path.GetPathRoot(rootedPath);
+        if (string.IsNullOrEmpty(root)) return Path.GetFullPath(rootedPath);
+
+        var current = root;
+
+        foreach (var segment in rootedPath[root.Length..]
+                     .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                         StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".") continue;
+            if (segment == "..")
+            {
+                current = Path.GetDirectoryName(current) ?? root;
+                continue;
+            }
+
+            current = Path.Combine(current, segment);
+
+            var target = new DirectoryInfo(current).LinkTarget ?? new FileInfo(current).LinkTarget;
+            if (target == null) continue;
+
+            if (++hops > MaxSymlinkHops) throw new IOException($"Too many symbolic links in {rootedPath}");
+
+            var parent = Path.GetDirectoryName(current) ?? root;
+            current = Resolve(Path.IsPathRooted(target) ? target : parent + Path.DirectorySeparatorChar + target,
+                ref hops);
+        }
+
+        return current;
     }
 
     private static string[] GetDirectoryPrefixes(string directory)

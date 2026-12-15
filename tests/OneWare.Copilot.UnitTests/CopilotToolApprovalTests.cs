@@ -10,11 +10,14 @@ public class CopilotToolApprovalTests
     [InlineData("ls -la", new[] { "ls" })]
     [InlineData("git status", new[] { "git status" })]
     [InlineData("git status && git diff --stat", new[] { "git status", "git diff" })]
-    [InlineData("git -C repo status", new[] { "git" })]
     [InlineData("cd src; ls | grep foo", new[] { "cd", "ls", "grep" })]
     [InlineData("make 2>&1 | tail -n 20", new[] { "make", "tail" })]
-    [InlineData("FOO=1 BAR=\"a b\" dotnet test -v minimal", new[] { "dotnet test" })]
-    [InlineData("/usr/bin/python3 script.py", new[] { "python3" })]
+    [InlineData("/usr/bin/python3 script.py", new[] { "/usr/bin/python3" })]
+    [InlineData("./gradlew build", new[] { "./gradlew" })]
+    [InlineData("make -j8", new[] { "make" })]
+    [InlineData("ls > /dev/null 2>&1", new[] { "ls" })]
+    [InlineData("dotnet build &>/dev/null", new[] { "dotnet build" })]
+    [InlineData("echo \"a > b\"", new[] { "echo" })]
     [InlineData("echo \"a; rm -rf /\"", new[] { "echo" })]
     [InlineData("Get-ChildItem -Recurse | Select-Object Name", new[] { "Get-ChildItem", "Select-Object" })]
     public void GetCommandPrefixes_ReturnsTheCommandsThatRun(string command, string[] expected)
@@ -33,9 +36,26 @@ public class CopilotToolApprovalTests
     [InlineData("ls\nrm -rf /")]
     [InlineData("echo \"unterminated")]
     [InlineData("   ")]
+    [InlineData("FOO=1 dotnet test")]
+    [InlineData("LD_PRELOAD=/tmp/x.so ls")]
+    [InlineData("GIT_EXTERNAL_DIFF=./x git diff")]
+    [InlineData("echo x > ~/.bashrc")]
+    [InlineData("echo x >> ~/.bashrc")]
+    [InlineData("ls &> out.txt")]
+    [InlineData("cat a >| b")]
+    [InlineData("git -c alias.x=!sh x")]
+    [InlineData("git -C repo status")]
+    [InlineData("docker -H tcp://host ps")]
     public void GetCommandPrefixes_RefusesCommandsItCannotJudge(string command)
     {
         Assert.Null(CopilotToolApproval.GetCommandPrefixes(command));
+    }
+
+    [Fact]
+    public void GetCommandPrefixes_KeepsCommandsRunByPathApartFromTheirName()
+    {
+        Assert.Equal(["./ls"], CopilotToolApproval.GetCommandPrefixes("./ls"));
+        Assert.Equal(["/tmp/x/git status"], CopilotToolApproval.GetCommandPrefixes("/tmp/x/git status"));
     }
 
     [Fact]

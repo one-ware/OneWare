@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Svg.Skia;
 using Microsoft.Extensions.Logging;
 using OneWare.Core.Extensions;
+using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Services;
 using SharpCompress.Common;
 using SharpCompress.Readers;
@@ -186,17 +187,9 @@ public class HttpService : IHttpService
             if (!await DownloadFileAsync(url, tempPath, progress, timeout, cancellationToken))
                 return false;
 
-            await Task.Run(() =>
-            {
-                using var stream = File.OpenRead(tempPath);
-                using var reader = ReaderFactory.OpenReader(stream);
-                reader.WriteAllToDirectory(location, new ExtractionOptions
-                {
-                    ExtractFullPath = true,
-                    Overwrite = true,
-                    SymbolicLinkHandler = (path, target) => File.CreateSymbolicLink(path, target)
-                });
-            }, cancellationToken);
+            await Task.Run(() => ExtractArchive(tempPath, location,
+                skipped => _logger.LogWarning("Skipped a symbolic link that points outside of {Location}: {Link}",
+                    location, skipped)), cancellationToken);
 
             File.Delete(tempPath);
             return true;
@@ -215,6 +208,63 @@ public class HttpService : IHttpService
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Extracts an archive into <paramref name="location"/> without letting it write outside of it.
+    /// Entry names are checked by SharpCompress, but only as text: a symbolic link from the archive
+    /// could still point elsewhere (e.g. "lib -> /home/user") and later entries would be written through it.
+    /// So links that resolve outside the directory are not kept (<paramref name="onSkippedLink"/> is told),
+    /// and an entry that would still end up outside aborts the extraction.
+    /// </summary>
+    internal static void ExtractArchive(string archivePath, string location, Action<string>? onSkippedLink = null)
+    {
+        var root = ProcessHelper.ResolveRealPath(location);
+        var createdLinks = new HashSet<string>();
+
+        var options = new ExtractionOptions
+        {
+            ExtractFullPath = true,
+            Overwrite = true,
+            SymbolicLinkHandler = (linkPath, target) =>
+            {
+                File.CreateSymbolicLink(linkPath, target);
+                createdLinks.Add(linkPath);
+
+                if (ProcessHelper.IsPathInside(linkPath, root)) return;
+
+                File.Delete(linkPath);
+                onSkippedLink?.Invoke($"{linkPath} -> {target}");
+            }
+        };
+
+        using (var stream = File.OpenRead(archivePath))
+        using (var reader = ReaderFactory.OpenReader(stream))
+        {
+            while (reader.MoveToNextEntry())
+            {
+                if (reader.Entry.Key is not { } key) continue;
+
+                var destination = Path.GetFullPath(Path.Combine(root, key));
+                if (!ProcessHelper.IsPathInside(destination, root))
+                    throw new InvalidDataException(
+                        $"Archive entry would be written outside the extraction directory: {key}");
+
+                reader.WriteEntryToDirectory(root, options);
+            }
+        }
+
+        // A link that was checked when it was created can point elsewhere once later entries replaced
+        // what it went through, so check them all again.
+        foreach (var link in createdLinks)
+        {
+            if (ProcessHelper.IsPathInside(link, root)) continue;
+
+            if (new FileInfo(link).LinkTarget == null) continue;
+
+            File.Delete(link);
+            onSkippedLink?.Invoke(link);
+        }
     }
 
     private void LogOfflineOrUnexpected(Exception exception, string url, string contentType, bool silent = false)
