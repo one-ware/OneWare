@@ -55,6 +55,22 @@ public sealed class ChatUserMessageEvent(string content)
     public string Content { get; } = content;
 }
 
+/// <summary>
+/// A message another chat session sent to this one (for example a Copilot chat asking a second chat for its
+/// results). It is not written by the user and carries no approval; the agent usually starts a turn to handle it.
+/// </summary>
+public sealed class ChatPeerMessageEvent(string senderName, string? senderSessionId, string content)
+    : ChatEvent()
+{
+    /// <summary>Display name of the sending session.</summary>
+    public string SenderName { get; } = senderName;
+
+    /// <summary>Id of the sending session, when the service reports it.</summary>
+    public string? SenderSessionId { get; } = senderSessionId;
+
+    public string Content { get; } = content;
+}
+
 public sealed class ChatToolExecutionStartEvent(string tool, string? toolCallId = null, bool isClientTool = false)
     : ChatEvent()
 {

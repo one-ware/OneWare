@@ -49,7 +49,7 @@ public abstract partial class CopilotChatServiceBase(
     IMainDockService mainDockService,
     IPaths paths,
     IChatAgentService agentService)
-    : ObservableObject, IChatServiceWithParallelSessions
+    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions
 {
     private CopilotClient? _client;
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -539,11 +539,12 @@ public abstract partial class CopilotChatServiceBase(
     public ObservableCollection<string> ReasoningEfforts { get; } = [];
 
     public const string ApprovalModeDefault = "Default";
+    public const string ApprovalModeAssisted = "Assisted";
     public const string ApprovalModeBypass = "Bypass Approval";
     public const string ApprovalModeAutopilot = "Autopilot";
 
     public ObservableCollection<string> ApprovalModes { get; } =
-        [ApprovalModeDefault, ApprovalModeBypass, ApprovalModeAutopilot];
+        [ApprovalModeDefault, ApprovalModeAssisted, ApprovalModeBypass, ApprovalModeAutopilot];
 
     /// <summary>
     /// Quick-access mirror of the <see cref="CopilotModule.CopilotApprovalModeSettingKey"/> setting.
@@ -2111,6 +2112,7 @@ public abstract partial class CopilotChatServiceBase(
                 ExcludedTools = ExcludedBuiltInTools.ToList(),
                 CustomAgents = BuildCustomAgents(),
                 ClientName = "OneWare Studio",
+                PermissionMode = RuntimePermissionMode,
                 OnPermissionRequest = OnPermissionRequestAsync,
                 OnUserInputRequest = OnUserInputRequestAsync,
                 OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
@@ -2145,6 +2147,7 @@ public abstract partial class CopilotChatServiceBase(
                     AvailableTools = CopilotSessionConfiguration.BuildAvailableTools(),
                     ExcludedTools = ExcludedBuiltInTools.ToList(),
                     CustomAgents = BuildCustomAgents(),
+                    PermissionMode = RuntimePermissionMode,
                     OnPermissionRequest = OnPermissionRequestAsync,
                     OnUserInputRequest = OnUserInputRequestAsync,
                     OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
@@ -2183,6 +2186,8 @@ public abstract partial class CopilotChatServiceBase(
         }
 
         _subscription = _session.On<SessionEvent>(HandleSessionEvent);
+        await ApplySessionCommunicationAsync(_session);
+        SyncPermissionModeWithSetting();
 
         if (!_toolsChangedSubscribed)
         {
@@ -2389,8 +2394,9 @@ public abstract partial class CopilotChatServiceBase(
 
         await ApplyAgentModelAsync(agent).ConfigureAwait(false);
 
-        var attachments = CollectAttachments();
-        if (attachments != null) options.Attachments = attachments;
+        var attachments = CollectAttachments() ?? new List<Attachment>();
+        attachments.AddRange(TakeSessionMentions(prompt));
+        if (attachments.Count > 0) options.Attachments = attachments;
 
         var sdkMode = mode switch
         {
@@ -2505,6 +2511,8 @@ public abstract partial class CopilotChatServiceBase(
             _toolsChangedSubscribed = false;
         }
         Interlocked.Exchange(ref _toolsRefreshCts, null)?.Cancel();
+        Interlocked.Exchange(ref _sessionCommunicationSubscription, null)?.Dispose();
+        Interlocked.Exchange(ref _permissionModeSubscription, null)?.Dispose();
         UnsubscribeFromProjectChanges();
 
         ReleasePendingInputRequests();
@@ -2698,6 +2706,11 @@ public abstract partial class CopilotChatServiceBase(
                     x.Data.ToolCallId,
                     x.Data.Success,
                     x.Data.Error?.Message ?? Truncate(x.Data.Result?.Content)) { AgentId = toolAgentId });
+                break;
+            }
+            case SystemNotificationEvent x when agentId == null:
+            {
+                HandlePeerMessage(x);
                 break;
             }
             case UserMessageEvent x when agentId == null:
@@ -3261,6 +3274,9 @@ public abstract partial class CopilotChatServiceBase(
         var agent = agentService.SelectedAgent;
         if (agent == null) return null;
 
+        if (CopilotSessionConfiguration.IsSessionCommunicationTool(toolName))
+            return GetSessionCommunicationDenyReason(toolName, agent);
+
         var isOneWareTool = toolProvider.IsFunctionReadOnly(toolName);
         if (isOneWareTool == null &&
             !CopilotSessionConfiguration.IsExternalTool(toolName, IsClientTool(toolName))) return null;
@@ -3444,7 +3460,14 @@ public abstract partial class CopilotChatServiceBase(
         if (scope != null && IsApprovedInChat(sessionId, scope.Keys))
             return Task.FromResult(PermissionDecision.ApproveOnce());
 
+        // Assisted: the runtime's judge found the request covered by what the user asked for.
+        var assessment = IsAssistedApproval ? invocation.AssistedApprovalAssessment : null;
+        if (IsApprovedByJudge(request, assessment))
+            return Task.FromResult(PermissionDecision.ApproveOnce());
+
         var message = BuildPermissionMessage(request);
+        if (DescribeAssessment(assessment) is { } judgeNote)
+            message += $"\n\n{judgeNote}";
 
         var responseSource = new TaskCompletionSource<PermissionDecision>(
             TaskCreationOptions.RunContinuationsAsynchronously);

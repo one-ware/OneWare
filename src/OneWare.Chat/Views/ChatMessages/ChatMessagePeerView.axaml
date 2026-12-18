@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:chatMessages="clr-namespace:OneWare.Chat.ViewModels.ChatMessages"
+             mc:Ignorable="d"
+             x:Class="OneWare.Chat.Views.ChatMessages.ChatMessagePeerView"
+             x:DataType="chatMessages:ChatMessagePeerViewModel">
+
+    <StackPanel Spacing="4"
+                ToolTip.Tip="Sent by another chat session. It does not count as your approval.">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+            <PathIcon Classes="small muted" Data="{StaticResource Icon.ChatBubble}" VerticalAlignment="Center" />
+            <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding Header}" />
+        </StackPanel>
+        <Border HorizontalAlignment="Left" CornerRadius="6" Padding="8"
+                Background="{DynamicResource ChatBubbleBrush}">
+            <controls:MarkdownViewer SelectionEnabled="True" Markdown="{Binding Content}" />
+        </Border>
+    </StackPanel>
+
+</UserControl>

@@ -1183,6 +1183,17 @@ public partial class ChatSessionViewModel : ObservableObject
                 });
                 break;
             }
+            case ChatPeerMessageEvent x:
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    AddMessage(new ChatMessagePeerViewModel(x.SenderName, x.SenderSessionId, x.Content), x.AgentId);
+                    // The message wakes the agent, which starts a turn without a send from this chat.
+                    if (x.AgentId == null) IsBusy = true;
+                    NotifyContentAdded();
+                });
+                break;
+            }
             case ChatUserMessageEvent x:
             {
                 Dispatcher.UIThread.Post(() =>
