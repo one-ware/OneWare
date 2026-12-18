@@ -11,6 +11,7 @@ using AvaloniaEdit;
 using ColorTextBlock.Avalonia;
 using OneWare.Chat.ViewModels;
 using OneWare.Chat.ViewModels.ChatMessages;
+using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 
 namespace OneWare.Chat.Views;
@@ -27,6 +28,10 @@ public partial class ChatView : UserControl
 
         // Handle Enter shortcuts on the tunnel so they win over the TextBox's own newline handling.
         CommandBox.AddHandler(KeyDownEvent, OnCommandBoxKeyDown, RoutingStrategies.Tunnel);
+
+        CommandBox.GetObservable(TextBox.TextProperty).Subscribe(_ => UpdateMentionPopup());
+        CommandBox.GetObservable(TextBox.CaretIndexProperty).Subscribe(_ => UpdateMentionPopup());
+        MentionList.Tapped += (_, _) => AcceptMention();
 
         ScrollViewer.ScrollChanged += OnMessagesScrollChanged;
 
@@ -106,6 +111,8 @@ public partial class ChatView : UserControl
 
     private void OnCommandBoxKeyDown(object? sender, KeyEventArgs e)
     {
+        if (MentionPopup.IsOpen && HandleMentionKey(e)) return;
+
         if (e.Key is not (Key.Enter or Key.Return or Key.V)) return;
         if ((DataContext as ChatViewModel)?.ComposerSession is not { } vm) return;
 
@@ -329,5 +336,138 @@ public partial class ChatView : UserControl
         }
 
         return builder.ToString();
+    }
+
+    // ── @mentions ─────────────────────────────────────────────────────────────
+
+    private IChatServiceWithMentions? _mentionService;
+    private IReadOnlyList<ChatMentionCandidate> _mentionCandidates = [];
+    private CancellationTokenSource? _mentionCts;
+
+    // Position of the "@" the suggestions are for, and of one the user dismissed or completed.
+    private int _mentionStart = -1;
+    private int _dismissedMentionStart = -1;
+
+    private IChatServiceWithMentions? MentionService =>
+        (DataContext as ChatViewModel)?.ComposerSession?.Service as IChatServiceWithMentions;
+
+    private void UpdateMentionPopup()
+    {
+        var service = MentionService;
+        if (service == null ||
+            !ChatMentionQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out var start, out var query))
+        {
+            _mentionStart = -1;
+            _dismissedMentionStart = -1;
+            MentionPopup.IsOpen = false;
+            return;
+        }
+
+        if (start == _dismissedMentionStart)
+        {
+            MentionPopup.IsOpen = false;
+            return;
+        }
+
+        if (start != _mentionStart || !ReferenceEquals(service, _mentionService))
+        {
+            // A new "@": ask the service once, then filter locally while the user types.
+            _mentionStart = start;
+            _mentionService = service;
+            _mentionCandidates = [];
+            MentionPopup.IsOpen = false;
+            _ = LoadMentionCandidatesAsync(service);
+            return;
+        }
+
+        ShowMentions(query);
+    }
+
+    private async Task LoadMentionCandidatesAsync(IChatServiceWithMentions service)
+    {
+        _mentionCts?.Cancel();
+        var cts = _mentionCts = new CancellationTokenSource();
+
+        IReadOnlyList<ChatMentionCandidate> candidates;
+        try
+        {
+            candidates = await service.GetMentionCandidatesAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (cts.IsCancellationRequested || !ReferenceEquals(service, _mentionService)) return;
+
+        _mentionCandidates = candidates;
+        if (ChatMentionQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out var start, out var query) &&
+            start == _mentionStart && start != _dismissedMentionStart)
+            ShowMentions(query);
+    }
+
+    private void ShowMentions(string query)
+    {
+        var matches = ChatMentionQuery.Filter(_mentionCandidates, query);
+        if (matches.Count == 0)
+        {
+            MentionPopup.IsOpen = false;
+            return;
+        }
+
+        MentionList.ItemsSource = matches;
+        MentionList.SelectedIndex = 0;
+        MentionPopup.IsOpen = true;
+    }
+
+    private bool HandleMentionKey(KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None) return false;
+
+        var count = MentionList.ItemCount;
+        switch (e.Key)
+        {
+            case Key.Down:
+                MentionList.SelectedIndex = (MentionList.SelectedIndex + 1) % count;
+                break;
+            case Key.Up:
+                MentionList.SelectedIndex = (MentionList.SelectedIndex - 1 + count) % count;
+                break;
+            case Key.Enter or Key.Return or Key.Tab:
+                AcceptMention();
+                break;
+            case Key.Escape:
+                _dismissedMentionStart = _mentionStart;
+                MentionPopup.IsOpen = false;
+                break;
+            default:
+                return false;
+        }
+
+        MentionList.ScrollIntoView(MentionList.SelectedIndex);
+        e.Handled = true;
+        return true;
+    }
+
+    private void AcceptMention()
+    {
+        var service = MentionService;
+        var text = CommandBox.Text ?? string.Empty;
+        var caret = CommandBox.CaretIndex;
+        if (service == null || MentionList.SelectedItem is not ChatMentionCandidate candidate ||
+            !ChatMentionQuery.TryFind(text, caret, out var start, out _))
+        {
+            MentionPopup.IsOpen = false;
+            return;
+        }
+
+        // Keep the list closed for this mention: the inserted name can match other candidates.
+        _dismissedMentionStart = start;
+        MentionPopup.IsOpen = false;
+
+        CommandBox.Text = ChatMentionQuery.Insert(text, start, caret, candidate, out var newCaret);
+        CommandBox.CaretIndex = newCaret;
+        service.AddMention(candidate);
+        CommandBox.Focus();
     }
 }
