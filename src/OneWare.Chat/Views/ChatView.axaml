@@ -308,6 +308,26 @@
                          VerticalContentAlignment="Top" CaretBlinkInterval="00:00:00.5"
                          Text="{Binding CurrentMessage, Mode=TwoWay}" />
 
+                <!-- @mention suggestions (another chat, ...). Doesn't take focus, the input keeps the keyboard. -->
+                <Popup Grid.Row="1" Name="MentionPopup" PlacementTarget="{Binding #CommandBox}"
+                       Placement="TopEdgeAlignedLeft" IsLightDismissEnabled="True"
+                       OverlayDismissEventPassThrough="True">
+                    <Border Classes="overlay" Padding="4" MinWidth="240" MaxWidth="420">
+                        <ListBox Name="MentionList" Classes="transparent" Focusable="False" MaxHeight="220">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:ChatMentionCandidate">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="caption" Text="{Binding Description}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Popup>
+
                 <Border Grid.Row="2" Background="{DynamicResource EditorInputFooterBrush}"
                         BorderThickness="0 1 0 0"
                         CornerRadius="0 0 3 3" Padding="6 4">

@@ -30,6 +30,16 @@ public class CopilotModule : OneWareModuleBase
     public const string CopilotByokSelectedModelSettingKey = "AI_Chat_Copilot_BYOK_SelectedModel";
     public const string CopilotOneWareCloudSelectedModelSettingKey =
         "AI_Chat_Copilot_OneWareCloud_SelectedModel";
+    public const string CopilotSessionCommunicationSettingKey = "AI_Chat_Copilot_SessionCommunication";
+
+    /// <summary>Chats cannot see or message other sessions.</summary>
+    public const string SessionCommunicationOff = "Off";
+
+    /// <summary>Chats can message the other chats of the same service in OneWare.</summary>
+    public const string SessionCommunicationOneWare = "Chats in OneWare";
+
+    /// <summary>Chats can also message opted-in Copilot sessions outside OneWare, e.g. a Copilot CLI terminal.</summary>
+    public const string SessionCommunicationAllLocal = "All local Copilot sessions";
 
     public const string ProviderGitHubCopilot = "GitHub Copilot";
     public const string ProviderOneWareCloud = "OneWare Cloud";
@@ -97,38 +107,38 @@ public class CopilotModule : OneWareModuleBase
         [
             new PackageVersion()
             {
-                Version = "1.0.105",
+                Version = "1.0.112",
                 Targets =
                 [
                     new PackageTarget()
                     {
                         Target = "win-x64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-win32-x64.zip"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-win32-x64.zip"
                     },
                     new PackageTarget()
                     {
                         Target = "win-arm64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-win32-arm64.zip"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-win32-arm64.zip"
                     },
                     new PackageTarget()
                     {
                         Target = "linux-x64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-linux-x64.tar.gz"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-linux-x64.tar.gz"
                     },
                     new PackageTarget()
                     {
                         Target = "linux-arm64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-linux-arm64.tar.gz"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-linux-arm64.tar.gz"
                     },
                     new PackageTarget()
                     {
                         Target = "osx-x64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-darwin-x64.tar.gz"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-darwin-x64.tar.gz"
                     },
                     new PackageTarget()
                     {
                         Target = "osx-arm64",
-                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.105/copilot-darwin-arm64.tar.gz"
+                        Url = "https://github.com/github/copilot-cli/releases/download/v1.0.112/copilot-darwin-arm64.tar.gz"
                     },
                 ]
             }
@@ -237,12 +247,16 @@ public class CopilotModule : OneWareModuleBase
                 new object[]
                 {
                     CopilotChatService.ApprovalModeDefault,
+                    CopilotChatService.ApprovalModeAssisted,
                     CopilotChatService.ApprovalModeBypass,
                     CopilotChatService.ApprovalModeAutopilot
                 })
             {
                 HoverDescription =
                     "Default: ask before running tools that need confirmation. " +
+                    "Assisted: an AI check approves requests that match what you asked for and asks you about " +
+                    "the rest. It follows your instructions, so it is no protection against a request you made " +
+                    "yourself. " +
                     "Bypass Approval: automatically approve all permission requests without prompting. " +
                     "Autopilot: Bypass Approval plus automatically answer agent questions " +
                     "(the agent is told you are unavailable and decides what is best)."
@@ -262,6 +276,25 @@ public class CopilotModule : OneWareModuleBase
                     "Default: use the model's standard context window. " +
                     "Long Context: request an extended context window for models that support it " +
                     "(may increase cost and latency)."
+            });
+
+        settingsService.RegisterSetting("AI Chat", "Copilot CLI",
+            CopilotSessionCommunicationSettingKey,
+            new ComboBoxSetting("Session Communication",
+                SessionCommunicationOneWare,
+                new object[]
+                {
+                    SessionCommunicationOff,
+                    SessionCommunicationOneWare,
+                    SessionCommunicationAllLocal
+                })
+            {
+                HoverDescription =
+                    "Lets chats find each other and exchange messages, e.g. to hand over results or ask another " +
+                    "chat for its findings. A received message starts a turn in that chat and never counts as " +
+                    "your approval. Off: chats are isolated. Chats in OneWare: only chats open in OneWare. " +
+                    "All local Copilot sessions: also Copilot CLI sessions on this computer that turned " +
+                    "session management on."
             });
 
         // serviceProvider.Resolve<ISettingsService>().RegisterSetting("AI Chat", "Copilot CLI",
