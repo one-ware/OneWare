@@ -49,7 +49,7 @@ public abstract partial class CopilotChatServiceBase(
     IMainDockService mainDockService,
     IPaths paths,
     IChatAgentService agentService)
-    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions
+    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithSessionName
 {
     private CopilotClient? _client;
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -2154,7 +2154,8 @@ public abstract partial class CopilotChatServiceBase(
                 OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
                 Hooks = new SessionHooks
                 {
-                    OnPreToolUse = OnPreToolUseAsync
+                    OnPreToolUse = OnPreToolUseAsync,
+                    OnPostToolUse = OnPostToolUseAsync
                 }
             };
 
@@ -2189,7 +2190,8 @@ public abstract partial class CopilotChatServiceBase(
                     OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
                     Hooks = new SessionHooks
                     {
-                        OnPreToolUse = OnPreToolUseAsync
+                        OnPreToolUse = OnPreToolUseAsync,
+                        OnPostToolUse = OnPostToolUseAsync
                     }
                 };
                 CopilotSessionConfiguration.ApplyDiscovery(resumeConfig, workingDirectory, skillDirectories);
@@ -2612,6 +2614,7 @@ public abstract partial class CopilotChatServiceBase(
 
         if (_session != null)
         {
+            UnregisterOneWareSession(_session.SessionId);
             await _session.DisposeAsync();
             _session = null;
         }
@@ -3417,6 +3420,10 @@ public abstract partial class CopilotChatServiceBase(
     {
         // The selected agent restricts which tools may run, no matter how permissions are configured.
         var denyReason = GetAgentToolDenyReason(input.ToolName);
+        if (denyReason == null &&
+            input.ToolName == CopilotSessionConfiguration.SendSessionMessageToolName &&
+            IsSessionCommunicationOneWareOnly)
+            denyReason = GetSessionMessageTargetDenyReason(input.ToolArgs, IsOneWareSession);
         if (denyReason != null)
             return Task.FromResult<PreToolUseHookOutput?>(new PreToolUseHookOutput
             {

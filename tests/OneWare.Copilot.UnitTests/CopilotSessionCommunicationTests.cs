@@ -70,12 +70,12 @@ public sealed class CopilotSessionCommunicationTests
     public void ResolveSessionCommunicationScope_MapsSetting()
     {
         Assert.Null(CopilotChatServiceBase.ResolveSessionCommunicationScope(CopilotModule.SessionCommunicationOff));
-        Assert.Equal(SessionManagementScope.InProcess,
+        Assert.Equal(SessionManagementScope.All,
             CopilotChatServiceBase.ResolveSessionCommunicationScope(CopilotModule.SessionCommunicationOneWare));
         Assert.Equal(SessionManagementScope.All,
             CopilotChatServiceBase.ResolveSessionCommunicationScope(CopilotModule.SessionCommunicationAllLocal));
         // Unknown or unset values fall back to the default.
-        Assert.Equal(SessionManagementScope.InProcess,
+        Assert.Equal(SessionManagementScope.All,
             CopilotChatServiceBase.ResolveSessionCommunicationScope(null));
     }
 
@@ -162,5 +162,58 @@ public sealed class CopilotSessionMentionTests
         var candidate = Assert.Single(candidates);
         Assert.Equal("b", candidate.Id);
         Assert.Equal("busy · claude-haiku-5.5 · uart", candidate.Description);
+    }
+
+    [Fact]
+    public void FilterSessionList_KeepsOnlyAllowedSessions()
+    {
+        const string json = "{\"sessions\":[{\"sessionId\":\"a\",\"name\":\"Chat A\"},{\"sessionId\":\"x\"}]}";
+
+        var filtered = CopilotChatServiceBase.FilterSessionList(json, id => id == "a");
+
+        using var document = JsonDocument.Parse(filtered!);
+        var session = Assert.Single(document.RootElement.GetProperty("sessions").EnumerateArray());
+        Assert.Equal("a", session.GetProperty("sessionId").GetString());
+        Assert.Equal("Chat A", session.GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not json")]
+    [InlineData("{\"other\":1}")]
+    public void FilterSessionList_LeavesOtherResultsAlone(string? json)
+    {
+        Assert.Null(CopilotChatServiceBase.FilterSessionList(json, _ => true));
+    }
+
+    [Theory]
+    [InlineData("{\"session_id\":\"a\",\"message\":\"hi\"}", true)]
+    [InlineData("{\"session_id\":\"x\",\"message\":\"hi\"}", false)]
+    [InlineData("{\"message\":\"hi\"}", false)]
+    public void GetSessionMessageTargetDenyReason_AllowsOnlyKnownTargets(string args, bool allowed)
+    {
+        using var document = JsonDocument.Parse(args);
+
+        var reason = CopilotChatServiceBase.GetSessionMessageTargetDenyReason(document.RootElement, id => id == "a");
+
+        Assert.Equal(allowed, reason == null);
+    }
+
+    [Fact]
+    public void GetSessionMessageTargetDenyReason_ReadsJsonEncodedArguments()
+    {
+        var encoded = JsonSerializer.SerializeToElement("{\"session_id\":\"a\",\"message\":\"hi\"}");
+
+        Assert.Null(CopilotChatServiceBase.GetSessionMessageTargetDenyReason(encoded, id => id == "a"));
+    }
+
+    [Theory]
+    [InlineData(CopilotModule.SessionCommunicationOneWare, true)]
+    [InlineData(null, true)]
+    [InlineData(CopilotModule.SessionCommunicationAllLocal, false)]
+    [InlineData(CopilotModule.SessionCommunicationOff, false)]
+    public void IsOneWareOnlyScope_MapsSetting(string? setting, bool expected)
+    {
+        Assert.Equal(expected, CopilotChatServiceBase.IsOneWareOnlyScope(setting));
     }
 }

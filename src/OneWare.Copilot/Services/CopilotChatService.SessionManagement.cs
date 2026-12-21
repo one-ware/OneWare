@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reactive.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,11 +23,72 @@ public abstract partial class CopilotChatServiceBase
     private IDisposable? _sessionCommunicationSubscription;
 
     /// <summary>
+    /// Sessions of the chats open in this OneWare instance. Every chat runs its own Copilot runtime process, so the
+    /// runtime's in-process scope never sees another chat: "Chats in OneWare" uses the scope of all local sessions
+    /// and limits listing and messaging to these.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, byte> OneWareSessionIds = new(StringComparer.Ordinal);
+
+    internal static bool IsOneWareSession(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) && OneWareSessionIds.ContainsKey(sessionId);
+
+    // Title of the chat, shown to other chats as the session's name. Null until the chat has a real title.
+    private string? _sessionName;
+
+    /// <summary>Whether the setting limits session communication to the chats open in OneWare.</summary>
+    private bool IsSessionCommunicationOneWareOnly =>
+        IsOneWareOnlyScope(settingsService.GetSettingValue<string>(CopilotModule.CopilotSessionCommunicationSettingKey));
+
+    internal static bool IsOneWareOnlyScope(string? setting) =>
+        setting is not (CopilotModule.SessionCommunicationOff or CopilotModule.SessionCommunicationAllLocal);
+
+    public void SetSessionName(string name)
+    {
+        name = name.Trim();
+        if (name.Length > 100) name = name[..100].Trim();
+
+        // A new chat has no name yet; the runtime keeps the name of the previous session, which is not reused.
+        if (name.Length == 0)
+        {
+            _sessionName = null;
+            return;
+        }
+
+        if (string.Equals(name, _sessionName, StringComparison.Ordinal)) return;
+
+        _sessionName = name;
+        if (_session is { } session) _ = ApplySessionNameAsync(session);
+    }
+
+    private async Task ApplySessionNameAsync(CopilotSession session)
+    {
+        if (_sessionName is not { } name) return;
+
+        try
+        {
+            await session.Rpc.Name.SetAsync(name);
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>().LogDebug(e,
+                "Could not name Copilot session {SessionId}.", session.SessionId);
+        }
+    }
+
+    private static void UnregisterOneWareSession(string? sessionId)
+    {
+        if (!string.IsNullOrWhiteSpace(sessionId)) OneWareSessionIds.TryRemove(sessionId, out _);
+    }
+
+    /// <summary>
     /// Applies the session communication setting to <paramref name="session"/> and keeps it applied while the
     /// setting changes. The policy is live runtime state, so a resumed session needs it again as well.
     /// </summary>
     private async Task ApplySessionCommunicationAsync(CopilotSession session)
     {
+        OneWareSessionIds[session.SessionId] = 0;
+        await ApplySessionNameAsync(session);
+
         _sessionCommunicationSubscription ??= settingsService
             .GetSettingObservable<string>(CopilotModule.CopilotSessionCommunicationSettingKey)
             .Skip(1)
@@ -64,10 +126,88 @@ public abstract partial class CopilotChatServiceBase
     internal static SessionManagementScope? ResolveSessionCommunicationScope(string? setting) => setting switch
     {
         CopilotModule.SessionCommunicationOff => null,
-        CopilotModule.SessionCommunicationAllLocal => SessionManagementScope.All,
-        // Chats of one service share a runtime process, so this reaches exactly the chats open in OneWare.
-        _ => SessionManagementScope.InProcess
+        // Every chat has its own runtime process, so chats only see each other across processes. "Chats in OneWare"
+        // is limited to them by the tool hooks (see FilterSessionList and GetSessionMessageTargetDenyReason).
+        _ => SessionManagementScope.All
     };
+
+    /// <summary>
+    /// The <c>list_sessions</c> result (<c>{"sessions":[...]}</c>) without the sessions <paramref name="keep"/>
+    /// rejects, or <see langword="null"/> when it is not such a result.
+    /// </summary>
+    internal static string? FilterSessionList(string? json, Func<string?, bool> keep)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject root ||
+                root["sessions"] is not System.Text.Json.Nodes.JsonArray sessions) return null;
+
+            for (var i = sessions.Count - 1; i >= 0; i--)
+            {
+                var id = (sessions[i] as System.Text.Json.Nodes.JsonObject)?["sessionId"]?.GetValue<string>();
+                if (!keep(id)) sessions.RemoveAt(i);
+            }
+
+            return root.ToJsonString();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Why <c>send_session_message</c> must not reach its target, or <see langword="null"/>. With "Chats in OneWare"
+    /// only sessions of chats open in OneWare can be messaged, by their exact id.
+    /// </summary>
+    internal static string? GetSessionMessageTargetDenyReason(JsonElement? toolArgs, Func<string?, bool> isAllowed)
+    {
+        var args = toolArgs;
+        if (args is { ValueKind: JsonValueKind.String } encoded)
+        {
+            try
+            {
+                args = JsonDocument.Parse(encoded.GetString() ?? "{}").RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                args = null;
+            }
+        }
+
+        string? target = null;
+        if (args is { ValueKind: JsonValueKind.Object } obj &&
+            obj.TryGetProperty("session_id", out var id) && id.ValueKind == JsonValueKind.String)
+            target = id.GetString();
+
+        return isAllowed(target)
+            ? null
+            : "Only chats open in OneWare can be messaged. Use a session_id exactly as list_sessions returns it.";
+    }
+
+    /// <summary>Limits what <c>list_sessions</c> shows to the chats open in OneWare, if the setting asks for it.</summary>
+    private Task<PostToolUseHookOutput?> OnPostToolUseAsync(PostToolUseHookInput input, HookInvocation invocation)
+    {
+        if (input.ToolName != "list_sessions" || !IsSessionCommunicationOneWareOnly ||
+            input.ToolResult is not { ValueKind: JsonValueKind.Object } result ||
+            !result.TryGetProperty("textResultForLlm", out var text) || text.ValueKind != JsonValueKind.String)
+            return Task.FromResult<PostToolUseHookOutput?>(null);
+
+        var filtered = FilterSessionList(text.GetString(), IsOneWareSession);
+        if (filtered == null) return Task.FromResult<PostToolUseHookOutput?>(null);
+
+        return Task.FromResult<PostToolUseHookOutput?>(new PostToolUseHookOutput
+        {
+            // The runtime takes the result in the shape it reports it.
+            ModifiedResult = new Dictionary<string, object?>
+            {
+                ["textResultForLlm"] = filtered,
+                ["resultType"] = "success"
+            }
+        });
+    }
 
     /// <summary>
     /// Why the selected agent must not use a session communication tool, or <see langword="null"/>.
@@ -106,7 +246,10 @@ public abstract partial class CopilotChatServiceBase
         try
         {
             var result = await session.Rpc.Management.ListAsync(cancellationToken: cancellationToken);
-            return BuildMentionCandidates(result.Sessions ?? []);
+            var sessions = result.Sessions ?? [];
+            return BuildMentionCandidates(IsSessionCommunicationOneWareOnly
+                ? sessions.Where(x => IsOneWareSession(x.SessionId))
+                : sessions);
         }
         catch (OperationCanceledException)
         {

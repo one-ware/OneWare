@@ -145,7 +145,13 @@ public partial class ChatSessionViewModel : ObservableObject
     public string Title
     {
         get;
-        set => SetProperty(ref field, value);
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+
+            // Other chats see this chat under its title, e.g. when they list each other.
+            (Service as IChatServiceWithSessionName)?.SetSessionName(value == DefaultTitle ? string.Empty : value);
+        }
     } = DefaultTitle;
 
     /// <summary>Name the user gave the chat; null while it is named after its first message.</summary>

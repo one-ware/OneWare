@@ -322,7 +322,7 @@ public class CopilotModule : OneWareModuleBase
                 HoverDescription =
                     "Lets chats find each other and exchange messages, e.g. to hand over results or ask another " +
                     "chat for its findings. A received message starts a turn in that chat and never counts as " +
-                    "your approval. Off: chats are isolated. Chats in OneWare: only chats open in OneWare. " +
+                    "your approval. Off: chats are isolated. Chats in OneWare: only chats open in this OneWare window. " +
                     "All local Copilot sessions: also Copilot CLI sessions on this computer that turned " +
                     "session management on."
             });
