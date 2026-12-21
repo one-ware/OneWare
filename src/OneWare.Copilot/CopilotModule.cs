@@ -17,6 +17,7 @@ public class CopilotModule : OneWareModuleBase
     public const string CopilotSelectedModelSettingKey = "AI_Chat_Copilot_SelectedModel";
     public const string CopilotSelectedReasoningEffortSettingKey = "AI_Chat_Copilot_SelectedReasoningEffort";
     public const string CopilotApprovalModeSettingKey = "AI_Chat_Copilot_ApprovalMode";
+    public const string CopilotInteractionModeSettingKey = "AI_Chat_Copilot_InteractionMode";
     public const string CopilotContextTierSettingKey = "AI_Chat_Copilot_ContextTier";
     public const string CopilotAutoTierSettingKey = "AI_Chat_Copilot_AutoTier";
     public const string CopilotSkillDirectoriesSettingKey = "AI_Chat_Copilot_SkillDirectories";
@@ -156,6 +157,19 @@ public class CopilotModule : OneWareModuleBase
             OperatingSystem.IsWindows() ? "copilot.exe" : "copilot");
     }
 
+    /// <summary>
+    /// The former "Autopilot" approval mode bypassed approvals and answered questions. It is now Bypass Approval
+    /// plus the Autopilot interaction mode.
+    /// </summary>
+    internal static void MigrateLegacyApprovalMode(ISettingsService settingsService)
+    {
+        if (settingsService.GetSettingValue<string>(CopilotApprovalModeSettingKey) !=
+            CopilotChatService.ApprovalModeAutopilot) return;
+
+        settingsService.SetSettingValue(CopilotInteractionModeSettingKey, CopilotChatService.InteractionModeAutopilot);
+        settingsService.SetSettingValue(CopilotApprovalModeSettingKey, CopilotChatService.ApprovalModeBypass);
+    }
+
     public override void RegisterServices(IServiceCollection services)
     {
         services.AddSingleton<McpConnectorHub>();
@@ -248,8 +262,7 @@ public class CopilotModule : OneWareModuleBase
                 {
                     CopilotChatService.ApprovalModeDefault,
                     CopilotChatService.ApprovalModeAssisted,
-                    CopilotChatService.ApprovalModeBypass,
-                    CopilotChatService.ApprovalModeAutopilot
+                    CopilotChatService.ApprovalModeBypass
                 })
             {
                 HoverDescription =
@@ -257,10 +270,27 @@ public class CopilotModule : OneWareModuleBase
                     "Assisted: an AI check approves requests that match what you asked for and asks you about " +
                     "the rest. It follows your instructions, so it is no protection against a request you made " +
                     "yourself. " +
-                    "Bypass Approval: automatically approve all permission requests without prompting. " +
-                    "Autopilot: Bypass Approval plus automatically answer agent questions " +
-                    "(the agent is told you are unavailable and decides what is best)."
+                    "Bypass Approval: automatically approve all permission requests without prompting."
             });
+
+        settingsService.RegisterSetting("AI Chat", "Copilot CLI",
+            CopilotInteractionModeSettingKey,
+            new ComboBoxSetting("Interaction Mode",
+                CopilotChatService.InteractionModeInteractive,
+                new object[]
+                {
+                    CopilotChatService.InteractionModeInteractive,
+                    CopilotChatService.InteractionModeAutopilot
+                })
+            {
+                HoverDescription =
+                    "Interactive: the agent asks you when it needs a decision. " +
+                    "Autopilot: the agent answers its own questions (it is told you are unavailable and decides " +
+                    "what is best) and keeps working. Set independently of the approval mode, so Autopilot " +
+                    "with Default approval still asks before running tools that need confirmation."
+            });
+
+        MigrateLegacyApprovalMode(settingsService);
 
         settingsService.RegisterSetting("AI Chat", "Copilot CLI",
             CopilotContextTierSettingKey,

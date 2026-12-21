@@ -131,6 +131,12 @@ module registration layout changes).
 - **UI styling**: use the shared classes and `{DynamicResource}` tokens from `OneWare.Essentials/Styles` instead of inline colors, borders, font sizes or local generic styles. When you add or change a shared class, update `StyleGallery.axaml` and `docs/Styling.md` too.
 - Browser (WASM) builds share `studio/OneWare.Studio`; code there must not start processes or rely on native libraries.
 
+## Commits And Pull Requests
+
+- Do not list AI agents (Claude, Copilot, Codex, ...) as contributors: no `Co-Authored-By` trailers for an AI
+  tool in commit messages and no "Generated with ..." footers or similar attribution in PR descriptions. The human
+  who opens the commit or PR is the author.
+
 ## Scripts And Safety
 
 - Treat these scripts as potentially disruptive; do not run them unless explicitly required:

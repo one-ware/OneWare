@@ -40,6 +40,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
     private readonly IMainDockService _mainDockService;
     private readonly IAiFunctionProvider _aiFunctionProvider;
     private readonly ISettingsService _settingsService;
+    private readonly IWindowService _windowService;
     private readonly string _statePath;
     private readonly string _historyRootPath;
     private readonly ChatImageStore _imageStore;
@@ -63,7 +64,8 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
 
     public ChatViewModel(IAiFunctionProvider aiFunctionProvider, IMainDockService mainDockService,
         AiFileEditService aiFileEditService, IPaths paths, ISettingsService settingsService,
-        IApplicationStateService applicationStateService, IChatAgentService chatAgentService) : base(IconKey)
+        IApplicationStateService applicationStateService, IChatAgentService chatAgentService,
+        IWindowService windowService) : base(IconKey)
     {
         AgentService = chatAgentService;
         Id = "AI_Chat";
@@ -76,6 +78,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         _aiFunctionProvider = aiFunctionProvider;
         _mainDockService = mainDockService;
         _settingsService = settingsService;
+        _windowService = windowService;
 
         var chatDirectory = Path.Combine(paths.AppDataDirectory, "Chat");
         _statePath = Path.Combine(chatDirectory, "ChatState.json");
@@ -93,11 +96,16 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
 
         NewChatCommand = new RelayCommand(() => OpenNewChat());
         ShowOverviewCommand = new RelayCommand(ShowOverview);
+        RenameChatCommand = new AsyncRelayCommand<ChatOverviewItem?>(RenameChatAsync);
+        RenameCurrentChatCommand = new AsyncRelayCommand(RenameCurrentChatAsync);
 
         applicationStateService.RegisterShutdownAction(SaveState);
     }
 
     public ObservableCollection<IChatService> ChatServices { get; } = [];
+
+    /// <summary>Prompts sent from any chat, recalled with the arrow keys in the input.</summary>
+    public ChatPromptHistory PromptHistory { get; } = new();
 
     /// <summary>
     /// Conversations kept in memory: the shown one and those still working in the background. Idle chats are
@@ -247,6 +255,77 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
 
     /// <summary>Leaves the shown chat for the list of chats.</summary>
     public RelayCommand ShowOverviewCommand { get; }
+
+    /// <summary>Renames a chat of the overview.</summary>
+    public AsyncRelayCommand<ChatOverviewItem?> RenameChatCommand { get; }
+
+    /// <summary>Renames the shown chat.</summary>
+    public AsyncRelayCommand RenameCurrentChatCommand { get; }
+
+    private Task RenameChatAsync(ChatOverviewItem? item) =>
+        item == null ? Task.CompletedTask : RenameAsync(item.Session, item.HistoryItem, item.Title);
+
+    private Task RenameCurrentChatAsync()
+    {
+        if (CurrentSession is not { } session) return Task.CompletedTask;
+
+        var sessionId = session.RememberedSessionId ?? session.CurrentSessionId;
+        ChatSessionHistoryItem? history = null;
+        if (sessionId != null && TryGetHistoryItem(session.RegisteredService.Name, sessionId, out var item))
+            history = item;
+
+        return RenameAsync(session, history, session.Title);
+    }
+
+    private async Task RenameAsync(ChatSessionViewModel? session, ChatSessionHistoryItem? history, string title)
+    {
+        var name = await _windowService.ShowInputAsync("Rename Chat",
+            "Enter a new name for the chat. Leave it empty to name it after its first message again.",
+            MessageBoxIcon.Info, title);
+        if (name == null) return;
+
+        RenameChat(session, history, name);
+    }
+
+    /// <summary>
+    /// Gives a chat a name of its own, or with an empty name names it after its first message again. A loaded chat
+    /// stores the name with its transcript, a chat that is only in the history gets it written to its file.
+    /// </summary>
+    internal void RenameChat(ChatSessionViewModel? session, ChatSessionHistoryItem? history, string? name)
+    {
+        name = name?.Trim();
+        var customName = string.IsNullOrEmpty(name) ? null : name;
+
+        session?.Rename(customName);
+        if (history != null) RenameHistoryFile(history, customName);
+
+        RefreshOverview();
+    }
+
+    private void RenameHistoryFile(ChatSessionHistoryItem item, string? customName)
+    {
+        try
+        {
+            ChatSessionFile? file;
+            using (var stream = File.OpenRead(item.FilePath))
+                file = JsonSerializer.Deserialize<ChatSessionFile>(stream, ChatStateSerializerOptions);
+            if (file == null) return;
+
+            file.CustomName = customName;
+            file.Name = customName ?? ChatTranscript.BuildChatName(file.Messages);
+
+            using (var stream = File.Open(item.FilePath, FileMode.Create, FileAccess.Write, FileShare.None))
+                JsonSerializer.Serialize(stream, file, ChatStateSerializerOptions);
+
+            item.Name = file.Name;
+            item.CustomName = customName;
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<Microsoft.Extensions.Logging.ILogger>()
+                ?.Warning($"Renaming chat '{item.Name}' failed", e);
+        }
+    }
 
     public override void InitializeContent()
     {
@@ -503,6 +582,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             ServiceName = serviceName,
             SessionId = item.SessionId,
             Name = item.Name,
+            CustomName = item.CustomName,
             UpdatedAt = item.UpdatedAt,
             FilePath = targetPath
         };
@@ -587,6 +667,8 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             if (blocking != null) Show(blocking);
             return;
         }
+
+        session.CustomTitle = item.CustomName;
 
         Show(session);
         await session.EnsureActivatedAsync();
@@ -699,8 +781,9 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         }
     }
 
-    void IChatSessionHost.OnSending(ChatSessionViewModel session)
+    void IChatSessionHost.OnSending(ChatSessionViewModel session, string prompt)
     {
+        PromptHistory.Add(prompt);
         if (ReferenceEquals(session, DraftSession)) Show(session);
     }
 
@@ -734,7 +817,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
 
         var serviceName = session.RegisteredService.Name;
         session.RememberedSessionId = sessionId;
-        SaveSessionHistory(serviceName, sessionId, messages);
+        SaveSessionHistory(serviceName, sessionId, messages, session.CustomTitle);
         PruneSessionHistory(serviceName);
         RefreshOverview();
     }
@@ -903,7 +986,8 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         {
             Version = ChatState.CurrentVersion,
             LastServiceName = last?.Item1,
-            LastSessionId = last?.Item2
+            LastSessionId = last?.Item2,
+            PromptHistory = PromptHistory.Entries.ToList()
         };
 
         try
@@ -941,6 +1025,8 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             }
         }
 
+        PromptHistory.Load(state?.PromptHistory);
+
         var last = ResolveLastChat(state, ChatServices.Select(x => x.Name).ToList(),
             serviceName => _historyByService.TryGetValue(serviceName, out var items)
                 ? items.OrderByDescending(x => x.UpdatedAt).FirstOrDefault()?.SessionId
@@ -962,6 +1048,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             var restored = CreateSession(service, chat.SessionId, messages, item.Name, out _);
             if (restored != null)
             {
+                restored.CustomTitle = item.CustomName;
                 Show(restored);
                 return;
             }
@@ -1094,7 +1181,9 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
                     {
                         ServiceName = file.ServiceName,
                         SessionId = file.SessionId,
-                        Name = string.IsNullOrWhiteSpace(file.Name) ? "Chat" : file.Name,
+                        Name = !string.IsNullOrWhiteSpace(file.CustomName) ? file.CustomName
+                            : string.IsNullOrWhiteSpace(file.Name) ? "Chat" : file.Name,
+                        CustomName = string.IsNullOrWhiteSpace(file.CustomName) ? null : file.CustomName,
                         UpdatedAt = file.UpdatedAt,
                         FilePath = filePath
                     });
@@ -1127,7 +1216,8 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         return true;
     }
 
-    private void SaveSessionHistory(string serviceName, string sessionId, List<ChatMessageState> messages)
+    private void SaveSessionHistory(string serviceName, string sessionId, List<ChatMessageState> messages,
+        string? customName)
     {
         try
         {
@@ -1137,7 +1227,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             var existingFilePath = Directory.EnumerateFiles(serviceDirectory, $"chat_*_{sessionId}.json")
                 .FirstOrDefault();
 
-            var chatName = ChatTranscript.BuildChatName(messages);
+            var chatName = customName ?? ChatTranscript.BuildChatName(messages);
             var safeName = SanitizeFileSegment(chatName);
             var targetFilePath = existingFilePath ?? Path.Combine(serviceDirectory, $"chat_{safeName}_{sessionId}.json");
 
@@ -1164,6 +1254,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
                 ServiceName = serviceName,
                 SessionId = sessionId,
                 Name = chatName,
+                CustomName = customName,
                 CreatedAt = createdAt,
                 UpdatedAt = DateTimeOffset.UtcNow,
                 Messages = messages
@@ -1186,6 +1277,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
                     ServiceName = serviceName,
                     SessionId = sessionId,
                     Name = chatName,
+                    CustomName = customName,
                     UpdatedAt = file.UpdatedAt,
                     FilePath = targetFilePath
                 });
@@ -1193,6 +1285,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
             else
             {
                 existingItem.Name = chatName;
+                existingItem.CustomName = customName;
                 existingItem.UpdatedAt = file.UpdatedAt;
                 existingItem.FilePath = targetFilePath;
             }
@@ -1265,6 +1358,9 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         /// <summary>Session of the chat shown last; null for a new chat.</summary>
         public string? LastSessionId { get; set; }
 
+        /// <summary>Prompts sent from any chat, oldest first.</summary>
+        public List<string> PromptHistory { get; set; } = [];
+
         /// <summary>Version 1 and older: the selected service.</summary>
         public string? SelectedChatServiceName { get; set; }
 
@@ -1280,6 +1376,9 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
 
         public string Name { get; set; } = "Chat";
 
+        /// <summary>Name the user gave the chat; null while it is named after its first message.</summary>
+        public string? CustomName { get; set; }
+
         public DateTimeOffset CreatedAt { get; set; }
 
         public DateTimeOffset UpdatedAt { get; set; }
@@ -1294,6 +1393,9 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         public required string SessionId { get; init; }
 
         public required string Name { get; set; }
+
+        /// <summary>Name the user gave the chat; null while it is named after its first message.</summary>
+        public string? CustomName { get; set; }
 
         public required DateTimeOffset UpdatedAt { get; set; }
 

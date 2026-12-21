@@ -29,7 +29,12 @@ public partial class ChatView : UserControl
         // Handle Enter shortcuts on the tunnel so they win over the TextBox's own newline handling.
         CommandBox.AddHandler(KeyDownEvent, OnCommandBoxKeyDown, RoutingStrategies.Tunnel);
 
-        CommandBox.GetObservable(TextBox.TextProperty).Subscribe(_ => UpdateMentionPopup());
+        CommandBox.GetObservable(TextBox.TextProperty).Subscribe(text =>
+        {
+            // Typing ends prompt history navigation; the text the history put in does not.
+            if (!string.Equals(text, _historyText, StringComparison.Ordinal)) _chatViewModel?.PromptHistory.Reset();
+            UpdateMentionPopup();
+        });
         CommandBox.GetObservable(TextBox.CaretIndexProperty).Subscribe(_ => UpdateMentionPopup());
         MentionList.Tapped += (_, _) => AcceptMention();
 
@@ -54,7 +59,22 @@ public partial class ChatView : UserControl
         }
 
         if (e.OffsetDelta.Y != 0)
-            _followEnd = ScrollViewer.Offset.Y >= ScrollViewer.Extent.Height - ScrollViewer.Viewport.Height - FollowEndTolerance;
+            SetFollowEnd(ScrollViewer.Offset.Y >=
+                         ScrollViewer.Extent.Height - ScrollViewer.Viewport.Height - FollowEndTolerance);
+    }
+
+    private void SetFollowEnd(bool value)
+    {
+        _followEnd = value;
+        JumpToEndButton.IsVisible = !value;
+    }
+
+    private void OnJumpToEndClick(object? sender, RoutedEventArgs e) => ScrollToEndDeferred();
+
+    private void OnRenameOverviewItemClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as StyledElement)?.DataContext is ChatOverviewItem item)
+            _chatViewModel?.RenameChatCommand.Execute(item);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -97,7 +117,16 @@ public partial class ChatView : UserControl
 
         if (tab == null) return;
 
+        // Updates of the agent only follow the end while it is in view, so reading further up is not interrupted.
+        // Sending a message or loading a chat always shows the end.
         Observable.FromEventPattern(tab, nameof(tab.ContentAdded))
+            .Subscribe(_ =>
+            {
+                if (_followEnd) ScrollToEndDeferred();
+            })
+            .DisposeWith(_disposables);
+
+        Observable.FromEventPattern(tab, nameof(tab.ScrollToEndRequested))
             .Subscribe(_ => ScrollToEndDeferred())
             .DisposeWith(_disposables);
     }
@@ -105,13 +134,47 @@ public partial class ChatView : UserControl
     private void ScrollToEndDeferred()
     {
         // Defer so the scroll happens after the new content has been measured/arranged.
-        _followEnd = true;
+        SetFollowEnd(true);
         Dispatcher.UIThread.Post(() => ScrollViewer.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    // The text the prompt history put into the input, to tell it apart from the user typing.
+    private string? _historyText;
+
+    /// <summary>
+    /// Up and Down recall sent prompts, like in a shell, while the caret is on the first or last line of the input.
+    /// </summary>
+    private bool HandleHistoryKey(KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Up or Key.Down) || e.KeyModifiers != KeyModifiers.None) return false;
+        if (_chatViewModel?.PromptHistory is not { } history) return false;
+
+        var text = CommandBox.Text ?? string.Empty;
+        var caret = Math.Clamp(CommandBox.CaretIndex, 0, text.Length);
+
+        string recalled;
+        if (e.Key == Key.Up)
+        {
+            if (text.AsSpan(0, caret).Contains('\n')) return false;
+            if (!history.TryPrevious(text, out recalled)) return false;
+        }
+        else
+        {
+            if (text.IndexOf('\n', caret) >= 0) return false;
+            if (!history.TryNext(out recalled)) return false;
+        }
+
+        e.Handled = true;
+        _historyText = recalled;
+        CommandBox.Text = recalled;
+        CommandBox.CaretIndex = recalled.Length;
+        return true;
     }
 
     private void OnCommandBoxKeyDown(object? sender, KeyEventArgs e)
     {
         if (MentionPopup.IsOpen && HandleMentionKey(e)) return;
+        if (HandleHistoryKey(e)) return;
 
         if (e.Key is not (Key.Enter or Key.Return or Key.V)) return;
         if ((DataContext as ChatViewModel)?.ComposerSession is not { } vm) return;

@@ -541,10 +541,21 @@ public abstract partial class CopilotChatServiceBase(
     public const string ApprovalModeDefault = "Default";
     public const string ApprovalModeAssisted = "Assisted";
     public const string ApprovalModeBypass = "Bypass Approval";
+
+    /// <summary>
+    /// Former approval mode that combined Bypass Approval with the Autopilot interaction mode. Stored settings are
+    /// migrated on startup; the value is still read as that combination.
+    /// </summary>
     public const string ApprovalModeAutopilot = "Autopilot";
 
     public ObservableCollection<string> ApprovalModes { get; } =
-        [ApprovalModeDefault, ApprovalModeAssisted, ApprovalModeBypass, ApprovalModeAutopilot];
+        [ApprovalModeDefault, ApprovalModeAssisted, ApprovalModeBypass];
+
+    public const string InteractionModeInteractive = "Interactive";
+    public const string InteractionModeAutopilot = "Autopilot";
+
+    public ObservableCollection<string> InteractionModes { get; } =
+        [InteractionModeInteractive, InteractionModeAutopilot];
 
     /// <summary>
     /// Quick-access mirror of the <see cref="CopilotModule.CopilotApprovalModeSettingKey"/> setting.
@@ -565,10 +576,33 @@ public abstract partial class CopilotChatServiceBase(
         }
     }
 
+    /// <summary>
+    /// Quick-access mirror of the <see cref="CopilotModule.CopilotInteractionModeSettingKey"/> setting. Controls
+    /// whether the agent asks the user questions (Interactive) or decides on its own and keeps going (Autopilot),
+    /// independently of how permission requests are approved.
+    /// </summary>
+    public string SelectedInteractionMode
+    {
+        get
+        {
+            if (settingsService.GetSettingValue<string>(CopilotModule.CopilotApprovalModeSettingKey) ==
+                ApprovalModeAutopilot) return InteractionModeAutopilot;
+
+            var value = settingsService.GetSettingValue<string>(CopilotModule.CopilotInteractionModeSettingKey);
+            return string.IsNullOrWhiteSpace(value) ? InteractionModeInteractive : value;
+        }
+        set
+        {
+            if (value == SelectedInteractionMode) return;
+            settingsService.SetSettingValue(CopilotModule.CopilotInteractionModeSettingKey, value);
+            OnPropertyChanged();
+        }
+    }
+
     private bool IsApprovalBypassed =>
         SelectedApprovalMode is ApprovalModeBypass or ApprovalModeAutopilot;
 
-    private bool IsAutopilot => SelectedApprovalMode == ApprovalModeAutopilot;
+    private bool IsAutopilot => SelectedInteractionMode == InteractionModeAutopilot;
 
     public const string ContextTierDefault = "Default";
     public const string ContextTierLong = "Long Context";
@@ -998,6 +1032,8 @@ public abstract partial class CopilotChatServiceBase(
         _approvalModeSyncInitialized = true;
         settingsService.GetSettingObservable<string>(CopilotModule.CopilotApprovalModeSettingKey)
             .Subscribe(_ => OnPropertyChanged(nameof(SelectedApprovalMode)));
+        settingsService.GetSettingObservable<string>(CopilotModule.CopilotInteractionModeSettingKey)
+            .Subscribe(_ => OnPropertyChanged(nameof(SelectedInteractionMode)));
     }
 
     public Control TopUiExtension

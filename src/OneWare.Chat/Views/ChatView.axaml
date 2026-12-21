@@ -32,7 +32,17 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" Margin="4">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="viewModels:ChatOverviewItem">
-                                <Grid ColumnDefinitions="16, *, Auto" RowDefinitions="Auto, Auto" ColumnSpacing="6">
+                                <Grid ColumnDefinitions="16, *, Auto" RowDefinitions="Auto, Auto" ColumnSpacing="6"
+                                      Background="Transparent">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Rename..." Click="OnRenameOverviewItemClick">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Classes="small" Data="{StaticResource Icon.Rename}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
                                     <Panel Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Center">
                                         <controls:LogoLoader IsVisible="{Binding Session.IsBusy, FallbackValue=False}"
                                                              ToolTip.Tip="Working" />
@@ -73,6 +83,12 @@
                         </Button>
 
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Classes="icon" ToolTip.Tip="Rename chat"
+                                    Command="{Binding #ChatViewView.((viewModels:ChatViewModel)DataContext).RenameCurrentChatCommand, FallbackValue={x:Null}}"
+                                    IsVisible="{Binding !IsBlocked}">
+                                <PathIcon Classes="small" Data="{StaticResource Icon.Rename}" />
+                            </Button>
+
                             <Button
                                 Command="{Binding #ChatViewView.((viewModels:ChatViewModel)DataContext).NewChatCommand, FallbackValue={x:Null}}"
                                 IsVisible="{Binding !IsBlocked}">
@@ -144,57 +160,66 @@
                             </ItemsControl>
                         </StackPanel>
 
-                        <ScrollViewer Name="ScrollViewer" HorizontalScrollBarVisibility="Disabled"
-                                      VerticalScrollBarVisibility="Auto">
-                            <Interaction.Behaviors>
-                                <AutoScrollDuringDragBehavior ScrollDelta="4" />
-                            </Interaction.Behaviors>
+                        <Panel>
+                            <ScrollViewer Name="ScrollViewer" HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <Interaction.Behaviors>
+                                    <AutoScrollDuringDragBehavior ScrollDelta="4" />
+                                </Interaction.Behaviors>
 
-                            <ItemsControl Name="ItemsControl" ItemsSource="{Binding Messages}" Margin="10 0">
-                                <ItemsControl.ContextFlyout>
-                                    <MenuFlyout Opening="OnMessagesContextFlyoutOpening">
-                                        <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopySelectionClick">
-                                            <MenuItem.Icon>
-                                                <Image Source="{DynamicResource BoxIcons.RegularCopy}" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <MenuItem Header="Copy Message" Click="OnCopyMessageClick">
-                                            <MenuItem.Icon>
-                                                <PathIcon Classes="small" Data="{StaticResource Icon.Copy}" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                    </MenuFlyout>
-                                </ItemsControl.ContextFlyout>
-                                <ItemsControl.Styles>
-                                    <Style Selector="Expander /template/ ToggleButton">
-                                        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
-                                        <Setter Property="CornerRadius" Value="3" />
-                                    </Style>
-                                    <Style Selector="Expander /template/ ToggleButton:pointerover /template/ Border">
-                                        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
-                                    </Style>
-                                    <Style
-                                        Selector="Expander /template/ ToggleButton:pointerover /template/ Border Border">
-                                        <Setter Property="Background" Value="Transparent" />
-                                    </Style>
-                                    <Style Selector="Expander /template/ ToggleButton#PART_toggle /template/ Border">
-                                        <Setter Property="CornerRadius" Value="3" />
-                                        <Setter Property="VerticalAlignment" Value="Center" />
-                                    </Style>
-                                    <Style
-                                        Selector="Expander /template/ ToggleButton#PART_toggle /template/ Grid > Border">
-                                        <Setter Property="Margin" Value="0 2" />
-                                        <Setter Property="VerticalAlignment" Value="Center" />
-                                    </Style>
-                                </ItemsControl.Styles>
+                                <ItemsControl Name="ItemsControl" ItemsSource="{Binding Messages}" Margin="10 0">
+                                    <ItemsControl.ContextFlyout>
+                                        <MenuFlyout Opening="OnMessagesContextFlyoutOpening">
+                                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopySelectionClick">
+                                                <MenuItem.Icon>
+                                                    <Image Source="{DynamicResource BoxIcons.RegularCopy}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Copy Message" Click="OnCopyMessageClick">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Classes="small" Data="{StaticResource Icon.Copy}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </MenuFlyout>
+                                    </ItemsControl.ContextFlyout>
+                                    <ItemsControl.Styles>
+                                        <Style Selector="Expander /template/ ToggleButton">
+                                            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
+                                            <Setter Property="CornerRadius" Value="3" />
+                                        </Style>
+                                        <Style Selector="Expander /template/ ToggleButton:pointerover /template/ Border">
+                                            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
+                                        </Style>
+                                        <Style
+                                            Selector="Expander /template/ ToggleButton:pointerover /template/ Border Border">
+                                            <Setter Property="Background" Value="Transparent" />
+                                        </Style>
+                                        <Style Selector="Expander /template/ ToggleButton#PART_toggle /template/ Border">
+                                            <Setter Property="CornerRadius" Value="3" />
+                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                        </Style>
+                                        <Style
+                                            Selector="Expander /template/ ToggleButton#PART_toggle /template/ Grid > Border">
+                                            <Setter Property="Margin" Value="0 2" />
+                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                        </Style>
+                                    </ItemsControl.Styles>
 
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <controls:EstimatingVirtualizingStackPanel Spacing="7" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </ScrollViewer>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <controls:EstimatingVirtualizingStackPanel Spacing="7" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <!-- Shown while the user scrolled away from the end, so new content does not pull them down -->
+                            <Button Name="JumpToEndButton" Classes="secondary icon" IsVisible="False"
+                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0 0 18 4"
+                                    ToolTip.Tip="Scroll to the latest message" Click="OnJumpToEndClick">
+                                <PathIcon Classes="small" Data="{StaticResource Icon.ScrollToEnd}" />
+                            </Button>
+                        </Panel>
                     </DockPanel>
 
                     <!-- Replaces the chat while the selected service cannot be used (login, subscription, ...) -->
