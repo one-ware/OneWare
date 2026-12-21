@@ -49,7 +49,7 @@ public abstract partial class CopilotChatServiceBase(
     IMainDockService mainDockService,
     IPaths paths,
     IChatAgentService agentService)
-    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithSessionName
+    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithPeerSessions
 {
     private CopilotClient? _client;
     private readonly SemaphoreSlim _sync = new(1, 1);

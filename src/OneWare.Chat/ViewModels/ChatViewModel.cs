@@ -416,14 +416,55 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         if (!ReferenceEquals(session.Service, session.RegisteredService)) _ = DisposeInstanceAsync(session.Service);
     }
 
-    /// <summary>Leaves the shown chat. Idle chats are unloaded, working ones keep running in the background.</summary>
+    /// <summary>
+    /// Most idle chats kept loaded after they were left, so other chats can still list and message them. Older ones
+    /// are unloaded and live on in the history.
+    /// </summary>
+    internal const int MaxReachableIdleChats = 5;
+
+    /// <summary>
+    /// Leaves the shown chat. Working chats keep running in the background. Idle chats are unloaded, unless other
+    /// chats can reach them: then the most recently shown ones stay loaded so they can receive messages.
+    /// </summary>
     private void LeaveCurrent()
     {
         var current = CurrentSession;
         if (current == null) return;
 
         CurrentSession = null;
-        if (!current.IsBusy) Unload(current);
+        if (current.IsBusy) return;
+
+        if (IsReachable(current))
+            StoreTranscript(current);
+        else
+            Unload(current);
+
+        UnloadSurplusIdleChats();
+    }
+
+    private static bool IsReachable(ChatSessionViewModel session) =>
+        session.IsActivated && !string.IsNullOrWhiteSpace(session.CurrentSessionId) &&
+        session.Service is IChatServiceWithPeerSessions { IsReachableByOtherChats: true };
+
+    /// <summary>Unloads idle chats in the background that are not reachable or beyond <see cref="MaxReachableIdleChats"/>.</summary>
+    private void UnloadSurplusIdleChats()
+    {
+        var idle = _sessions
+            .Where(x => !x.IsBusy && !ReferenceEquals(x, CurrentSession) && !ReferenceEquals(x, DraftSession))
+            .OrderByDescending(x => x.LastShownAt)
+            .ToList();
+
+        var kept = 0;
+        foreach (var session in idle)
+        {
+            if (IsReachable(session) && kept < MaxReachableIdleChats)
+            {
+                kept++;
+                continue;
+            }
+
+            Unload(session);
+        }
     }
 
     private void Show(ChatSessionViewModel session)

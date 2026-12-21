@@ -130,6 +130,7 @@ public partial class ChatSessionViewModel : ObservableObject
         service.StatusChanged += OnStatusChanged;
         service.SessionReset += OnSessionReset;
         service.PropertyChanged += OnChatServicePropertyChanged;
+        (service as IChatServiceWithPeerSessions)?.SetAttached(true);
     }
 
     /// <summary>The service as registered with the chat panel, e.g. for the service selector.</summary>
@@ -150,7 +151,7 @@ public partial class ChatSessionViewModel : ObservableObject
             if (!SetProperty(ref field, value)) return;
 
             // Other chats see this chat under its title, e.g. when they list each other.
-            (Service as IChatServiceWithSessionName)?.SetSessionName(value == DefaultTitle ? string.Empty : value);
+            (Service as IChatServiceWithPeerSessions)?.SetSessionName(value == DefaultTitle ? string.Empty : value);
         }
     } = DefaultTitle;
 
@@ -177,9 +178,15 @@ public partial class ChatSessionViewModel : ObservableObject
         get;
         set
         {
-            if (SetProperty(ref field, value) && value) HasAttention = false;
+            if (!SetProperty(ref field, value) || !value) return;
+
+            HasAttention = false;
+            LastShownAt = DateTimeOffset.Now;
         }
     }
+
+    /// <summary>When the chat was shown last; the least recently shown idle chats are unloaded first.</summary>
+    internal DateTimeOffset LastShownAt { get; private set; } = DateTimeOffset.Now;
 
     /// <summary>Set when the chat finished a turn or waits for the user while it is not shown.</summary>
     public bool HasAttention
@@ -1747,6 +1754,7 @@ public partial class ChatSessionViewModel : ObservableObject
         Service.StatusChanged -= OnStatusChanged;
         Service.SessionReset -= OnSessionReset;
         Service.PropertyChanged -= OnChatServicePropertyChanged;
+        (Service as IChatServiceWithPeerSessions)?.SetAttached(false);
         ReleaseConnectionWaiters(false);
     }
 }

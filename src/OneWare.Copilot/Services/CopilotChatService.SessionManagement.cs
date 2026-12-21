@@ -35,6 +35,22 @@ public abstract partial class CopilotChatServiceBase
     // Title of the chat, shown to other chats as the session's name. Null until the chat has a real title.
     private string? _sessionName;
 
+    // Whether a chat shows this instance; a session without one is hidden from other chats.
+    private bool _attached = true;
+
+    public bool IsReachableByOtherChats =>
+        ResolveSessionCommunicationScope(
+            settingsService.GetSettingValue<string>(CopilotModule.CopilotSessionCommunicationSettingKey)) != null;
+
+    public void SetAttached(bool attached)
+    {
+        _attached = attached;
+        if (_session is not { } session) return;
+
+        if (attached) OneWareSessionIds[session.SessionId] = 0;
+        else UnregisterOneWareSession(session.SessionId);
+    }
+
     /// <summary>Whether the setting limits session communication to the chats open in OneWare.</summary>
     private bool IsSessionCommunicationOneWareOnly =>
         IsOneWareOnlyScope(settingsService.GetSettingValue<string>(CopilotModule.CopilotSessionCommunicationSettingKey));
@@ -86,7 +102,7 @@ public abstract partial class CopilotChatServiceBase
     /// </summary>
     private async Task ApplySessionCommunicationAsync(CopilotSession session)
     {
-        OneWareSessionIds[session.SessionId] = 0;
+        if (_attached) OneWareSessionIds[session.SessionId] = 0;
         await ApplySessionNameAsync(session);
 
         _sessionCommunicationSubscription ??= settingsService
