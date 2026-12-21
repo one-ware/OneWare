@@ -179,7 +179,35 @@ public abstract partial class CopilotChatServiceBase(
         @"<skill-context(?:\s+name=""(?<name>[^""]*)"")?[^>]*>(?<content>.*?)</skill-context>",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
+    /// <summary>The available models for the UI. Changed on the UI thread only; code reads <see cref="ModelSnapshot"/>.</summary>
     public ObservableCollection<ModelInfo> Models { get; } = [];
+
+    private ModelInfo[] _modelSnapshot = [];
+
+    /// <summary>
+    /// The available models, safe to read from any thread. The runtime can (re)start off the UI thread, e.g. on a
+    /// restart, while chats look up models, and reading <see cref="Models"/> while it is refilled fails.
+    /// </summary>
+    protected IReadOnlyList<ModelInfo> ModelSnapshot => Volatile.Read(ref _modelSnapshot);
+
+    /// <summary>Replaces the available models and updates <see cref="Models"/> on the UI thread.</summary>
+    private void ReplaceModels(IEnumerable<ModelInfo?> models)
+    {
+        Volatile.Write(ref _modelSnapshot, models.OfType<ModelInfo>().ToArray());
+
+        if (Dispatcher.UIThread.CheckAccess()) ApplyModelSnapshot();
+        else Dispatcher.UIThread.Post(ApplyModelSnapshot);
+    }
+
+    private void ApplyModelSnapshot()
+    {
+        var snapshot = Volatile.Read(ref _modelSnapshot);
+        if (Models.SequenceEqual(snapshot)) return;
+
+        Models.Clear();
+        foreach (var model in snapshot) Models.Add(model);
+        RefreshFilteredModels();
+    }
 
     public ObservableCollection<ModelInfo> FilteredModels { get; } = [];
 
@@ -283,9 +311,7 @@ public abstract partial class CopilotChatServiceBase(
         AccountStatusText = owner.AccountStatusText;
         CanSignOut = owner.CanSignOut;
 
-        Models.Clear();
-        Models.AddRange(owner.Models.ToArray());
-        RefreshFilteredModels();
+        ReplaceModels(owner.ModelSnapshot);
         SetAutoTiers(owner.AutoTiers.ToArray());
 
         if (SelectedModel == null)
@@ -360,9 +386,10 @@ public abstract partial class CopilotChatServiceBase(
 
         FilteredModels.Clear();
 
+        var models = ModelSnapshot;
         var source = string.IsNullOrEmpty(query)
-            ? Models
-            : Models.Where(m =>
+            ? models
+            : models.Where(m =>
                 m.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 m.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
 
@@ -377,11 +404,12 @@ public abstract partial class CopilotChatServiceBase(
     {
         if (string.IsNullOrWhiteSpace(modelId)) return null;
 
-        var exact = Models.FirstOrDefault(x => string.Equals(x.Id, modelId, StringComparison.OrdinalIgnoreCase));
+        var models = ModelSnapshot;
+        var exact = models.FirstOrDefault(x => string.Equals(x.Id, modelId, StringComparison.OrdinalIgnoreCase));
         if (exact != null) return exact;
 
         var normalized = NormalizeModelId(modelId);
-        return Models.FirstOrDefault(x => NormalizeModelId(x.Id) == normalized);
+        return models.FirstOrDefault(x => NormalizeModelId(x.Id) == normalized);
     }
 
     private ModelInfo? ResolveDefaultSelectedModel()
@@ -389,7 +417,7 @@ public abstract partial class CopilotChatServiceBase(
         var selectedModelSetting = settingsService.GetSettingValue<string>(GetSelectedModelSettingKey());
         return ResolveModel(selectedModelSetting) ??
                ResolveModel(DefaultModelId) ??
-               Models.FirstOrDefault();
+               ModelSnapshot.FirstOrDefault();
     }
 
     /// <summary>Model selected while the user hasn't picked one; falls back to the first model when unavailable.</summary>
@@ -1766,9 +1794,7 @@ public abstract partial class CopilotChatServiceBase(
             StatusChanged?.Invoke(this, new StatusEvent(true, $"Copilot started"));
             Blocker = null;
 
-            Models.Clear();
-            Models.AddRange(models.ToArray());
-            RefreshFilteredModels();
+            ReplaceModels(models);
             SetAutoTiers(autoTiers);
             Dispatcher.UIThread.Post(PublishAutoTierSetting);
 
@@ -3258,8 +3284,9 @@ public abstract partial class CopilotChatServiceBase(
 
         var pinned = string.IsNullOrWhiteSpace(agent?.Model)
             ? null
-            : Models.FirstOrDefault(x => string.Equals(x.Id, agent!.Model, StringComparison.OrdinalIgnoreCase))
-              ?? Models.FirstOrDefault(x => string.Equals(x.Name, agent!.Model, StringComparison.OrdinalIgnoreCase));
+            : ModelSnapshot.FirstOrDefault(x => string.Equals(x.Id, agent!.Model, StringComparison.OrdinalIgnoreCase))
+              ?? ModelSnapshot.FirstOrDefault(x =>
+                  string.Equals(x.Name, agent!.Model, StringComparison.OrdinalIgnoreCase));
 
         var target = pinned ?? userModel;
 

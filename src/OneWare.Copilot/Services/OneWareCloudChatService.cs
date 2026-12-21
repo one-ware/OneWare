@@ -360,9 +360,9 @@ public sealed class OneWareCloudChatService : CopilotChatServiceBase, IChatServi
     /// </summary>
     protected override IEnumerable<string> GetRuntimeInstructions()
     {
-        if (Models.Count == 0) yield break;
+        if (ModelSnapshot.Count == 0) yield break;
 
-        var lines = Models.Select(m =>
+        var lines = ModelSnapshot.Select(m =>
         {
             var name = string.IsNullOrWhiteSpace(m.Name) || m.Name == m.Id ? "" : $" ({m.Name})";
             var efforts = m.Capabilities.Supports.ReasoningEffort && m.SupportedReasoningEfforts is { Count: > 0 } e

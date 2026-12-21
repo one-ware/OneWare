@@ -23,8 +23,8 @@ public abstract partial class CopilotChatServiceBase
     private IDisposable? _sessionCommunicationSubscription;
 
     /// <summary>
-    /// Sessions of the chats open in this OneWare instance. Every chat runs its own Copilot runtime process, so the
-    /// runtime's in-process scope never sees another chat: "Chats in OneWare" uses the scope of all local sessions
+    /// Live sessions of the chats loaded in this OneWare instance. Chats of one service share a runtime process, but
+    /// other services (e.g. OneWare Cloud) run their own, so "Chats in OneWare" uses the scope of all local sessions
     /// and limits listing and messaging to these.
     /// </summary>
     private static readonly ConcurrentDictionary<string, byte> OneWareSessionIds = new(StringComparer.Ordinal);
@@ -126,8 +126,9 @@ public abstract partial class CopilotChatServiceBase
     internal static SessionManagementScope? ResolveSessionCommunicationScope(string? setting) => setting switch
     {
         CopilotModule.SessionCommunicationOff => null,
-        // Every chat has its own runtime process, so chats only see each other across processes. "Chats in OneWare"
-        // is limited to them by the tool hooks (see FilterSessionList and GetSessionMessageTargetDenyReason).
+        // Chats of different services run in different runtime processes, so chats see each other across processes.
+        // "Chats in OneWare" is limited to them by the tool hooks (see FilterSessionList and
+        // GetSessionMessageTargetDenyReason).
         _ => SessionManagementScope.All
     };
 
