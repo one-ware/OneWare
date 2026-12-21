@@ -40,6 +40,13 @@ public partial class ChatView : UserControl
 
         ScrollViewer.ScrollChanged += OnMessagesScrollChanged;
 
+        // Selecting a chat in the overview opens it. A right click would select it too and close the overview
+        // before its context menu (Rename...) shows, so right presses do not select; the menu still opens.
+        OverviewList.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(OverviewList).Properties.IsRightButtonPressed) e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
         // Tunnel so the message under the pointer is known before the flyout opens.
         ItemsControl.AddHandler(ContextRequestedEvent, OnMessagesContextRequested, RoutingStrategies.Tunnel);
     }

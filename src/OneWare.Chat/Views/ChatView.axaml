@@ -27,7 +27,7 @@
                         <TextBlock Classes="muted" Text="No chats yet" />
                     </Border>
 
-                    <ListBox Classes="transparent" ItemsSource="{Binding Overview}"
+                    <ListBox Name="OverviewList" Classes="transparent" ItemsSource="{Binding Overview}"
                              SelectedItem="{Binding SelectedOverviewItem}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" Margin="4">
                         <ListBox.ItemTemplate>
