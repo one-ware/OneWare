@@ -33,11 +33,11 @@ public class GitRepositoryModel : ObservableObject, IDisposable
     public IProjectRoot Project { get; private set; }
     public Repository Repository { get; }
 
-    public ObservableCollection<SourceControlFileModel> Changes { get; set; } = [];
+    public SourceControlFileCollection Changes { get; } = [];
 
-    public ObservableCollection<SourceControlFileModel> StagedChanges { get; set; } = [];
+    public SourceControlFileCollection StagedChanges { get; } = [];
 
-    public ObservableCollection<SourceControlFileModel> MergeChanges { get; set; } = [];
+    public SourceControlFileCollection MergeChanges { get; } = [];
 
     public string? WorkingPath
     {
@@ -91,10 +91,6 @@ public class GitRepositoryModel : ObservableObject, IDisposable
 
     public async Task RefreshAsync(SourceControlViewModel sourceControlViewModel)
     {
-        var changes = new List<SourceControlFileModel>();
-        var stagedChanges = new List<SourceControlFileModel>();
-        var mergeChanges = new List<SourceControlFileModel>();
-
         try
         {
             var knownHistorySignature = _historySignature;
@@ -111,7 +107,7 @@ public class GitRepositoryModel : ObservableObject, IDisposable
                 return (
                     Head: head,
                     Branches: branches,
-                    Status: Repository.RetrieveStatus(new StatusOptions()).ToArray(),
+                    Files: LoadChangedFiles(),
                     Behind: head.TrackingDetails.BehindBy ?? 0,
                     Ahead: head.TrackingDetails.AheadBy ?? 0,
                     HistorySignature: historySignature,
@@ -133,36 +129,9 @@ public class GitRepositoryModel : ObservableObject, IDisposable
                 PublishHistory(history, true);
             }
 
-            foreach (var item in snapshot.Status)
-            {
-                var fullPath = Path.Combine(Repository.Info.WorkingDirectory, item.FilePath);
-
-                var sModel = new SourceControlFileModel(fullPath, item)
-                {
-                    FileIcon = sourceControlViewModel.FileIconService.GetFileIconModel(Path.GetExtension(fullPath))
-                };
-
-                if (item.State.HasFlag(FileStatus.Conflicted))
-                {
-                    mergeChanges.Add(sModel);
-                    continue;
-                }
-
-                if (item.State.HasFlag(FileStatus.TypeChangeInIndex) ||
-                    item.State.HasFlag(FileStatus.RenamedInIndex) ||
-                    item.State.HasFlag(FileStatus.DeletedFromIndex) ||
-                    item.State.HasFlag(FileStatus.NewInIndex) ||
-                    item.State.HasFlag(FileStatus.ModifiedInIndex))
-                    stagedChanges.Add(sModel);
-
-                if (item.State.HasFlag(FileStatus.TypeChangeInWorkdir) ||
-                    item.State.HasFlag(FileStatus.RenamedInWorkdir) ||
-                    item.State.HasFlag(FileStatus.DeletedFromWorkdir) ||
-                    item.State.HasFlag(FileStatus.NewInWorkdir) ||
-                    item.State.HasFlag(FileStatus.ModifiedInWorkdir))
-                    changes.Add(sModel);
-
-            }
+            StagedChanges.Update(snapshot.Files.Staged, SetIcon);
+            MergeChanges.Update(snapshot.Files.Merge, SetIcon);
+            Changes.Update(snapshot.Files.Unstaged, SetIcon);
 
             PullCommits = snapshot.Behind;
             PushCommits = snapshot.Ahead;
@@ -170,44 +139,52 @@ public class GitRepositoryModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             ContainerLocator.Container.Resolve<ILogger>()?.Error(e.Message, e);
-            return;
         }
 
-        StagedChanges.Merge(stagedChanges, (a, b) =>
+        void SetIcon(SourceControlFileModel file)
         {
-            var equal = a.Status.FilePath == b.Status.FilePath;
-            if (equal)
+            file.FileIcon = sourceControlViewModel.FileIconService.GetFileIconModel(Path.GetExtension(file.FullPath));
+        }
+    }
+
+    private sealed record ChangedFiles(
+        List<SourceControlFileModel> Unstaged,
+        List<SourceControlFileModel> Staged,
+        List<SourceControlFileModel> Merge);
+
+    /// <summary>
+    ///     Scans the worktree and prepares the sorted change lists, so the UI thread only has to apply differences.
+    /// </summary>
+    private ChangedFiles LoadChangedFiles()
+    {
+        const FileStatus stagedStates = FileStatus.TypeChangeInIndex | FileStatus.RenamedInIndex |
+                                        FileStatus.DeletedFromIndex | FileStatus.NewInIndex |
+                                        FileStatus.ModifiedInIndex;
+        const FileStatus unstagedStates = FileStatus.TypeChangeInWorkdir | FileStatus.RenamedInWorkdir |
+                                          FileStatus.DeletedFromWorkdir | FileStatus.NewInWorkdir |
+                                          FileStatus.ModifiedInWorkdir;
+
+        var files = new ChangedFiles([], [], []);
+        var workingDirectory = Repository.Info.WorkingDirectory;
+
+        foreach (var item in Repository.RetrieveStatus(new StatusOptions { IncludeIgnored = false }))
+        {
+            var fullPath = Path.Combine(workingDirectory, item.FilePath);
+
+            if (item.State.HasFlag(FileStatus.Conflicted))
             {
-                a.Status = b.Status;
-                return true;
+                files.Merge.Add(new SourceControlFileModel(fullPath, item));
+                continue;
             }
 
-            return false;
-        }, (a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+            if ((item.State & stagedStates) != 0) files.Staged.Add(new SourceControlFileModel(fullPath, item));
+            if ((item.State & unstagedStates) != 0) files.Unstaged.Add(new SourceControlFileModel(fullPath, item));
+        }
 
-        MergeChanges.Merge(mergeChanges, (a, b) =>
-        {
-            var equal = a.Status.FilePath == b.Status.FilePath;
-            if (equal)
-            {
-                a.Status = b.Status;
-                return true;
-            }
-
-            return false;
-        }, (a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
-
-        Changes.Merge(changes, (a, b) =>
-        {
-            var equal = a.Status.FilePath == b.Status.FilePath;
-            if (equal)
-            {
-                a.Status = b.Status;
-                return true;
-            }
-
-            return false;
-        }, (a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+        files.Unstaged.Sort(SourceControlFileCollection.Order);
+        files.Staged.Sort(SourceControlFileCollection.Order);
+        files.Merge.Sort(SourceControlFileCollection.Order);
+        return files;
     }
 
     /// <summary>
