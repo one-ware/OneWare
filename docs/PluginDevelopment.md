@@ -516,6 +516,11 @@ created through `SoftwareProjectFactory`, which the creator dialog uses too.
 
 - `InitializeAsync()`: setup and authenticate.
 - `SendAsync(prompt)`: send a prompt.
+- `PrepareMessage(text, replaceExisting = false)`: write text into the chat input without sending it, so the user can
+  review and send it. By default it is added below text already typed; `replaceExisting: true` replaces that text. On
+  the registered service it goes to the shown chat of that service or a new one. Returns `false` if the service does
+  not support it. It does not open the chat panel and is ignored while the panel is not loaded; call
+  `IMainDockService.Show(IChatManagerService, ...)` first.
 - `AbortAsync()`: cancel current request.
 - `NewChatAsync()`: reset conversation state.
 - Events: `SessionReset`, `EventReceived`, `StatusChanged` for UI updates.
@@ -769,6 +774,8 @@ Key points:
 
 - `IChatService.InitializeAsync` should set up any connections, models, or auth.
 - Use `EventReceived` to stream chat content and `StatusChanged` to report activity or errors.
+- Implement `PrepareMessage` by raising `EventReceived` with a `ChatPrepareMessageEvent(text, replaceExisting)` and
+  returning `true`; the chat panel writes the text into the input box. The default implementation returns `false`.
 - Set `BottomUiExtension` to a custom `Avalonia.Controls.Control` if you need extra UI (model
   selector, provider settings, etc.).
 - Report which AI answered: set `ChatMessageEvent.Model` to the display name of the model that
