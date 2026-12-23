@@ -315,6 +315,18 @@ public sealed class ChatClearMessagesEvent() : ChatEvent()
 {
 }
 
+/// <summary>
+/// Asks the chat UI to write <see cref="Text"/> into the input box without sending it.
+/// Raised by <see cref="IChatService.PrepareMessage"/>.
+/// </summary>
+public sealed class ChatPrepareMessageEvent(string text, bool replaceExisting = false) : ChatEvent()
+{
+    public string Text { get; } = text;
+
+    /// <summary>Whether the text replaces what is already in the input instead of being added below it.</summary>
+    public bool ReplaceExisting { get; } = replaceExisting;
+}
+
 public sealed class StatusEvent(bool isConnected, string statusText)
 {
     public bool IsConnected { get; } = isConnected;

@@ -1236,6 +1236,12 @@ public abstract partial class CopilotChatServiceBase(
         }
     }
 
+    public bool PrepareMessage(string text, bool replaceExisting = false)
+    {
+        RaiseEvent(new ChatPrepareMessageEvent(text, replaceExisting));
+        return true;
+    }
+
     protected void RaiseEvent(ChatEvent chatEvent) => EventReceived?.Invoke(this, chatEvent);
 
     protected void RaiseStatus(StatusEvent statusEvent) => StatusChanged?.Invoke(this, statusEvent);

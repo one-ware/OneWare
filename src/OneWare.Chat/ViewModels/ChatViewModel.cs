@@ -338,6 +338,7 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
     public void RegisterChatService(IChatService chatService)
     {
         ChatServices.Add(chatService);
+        chatService.EventReceived += OnRegisteredServiceEventReceived;
 
         if (chatService is IChatServiceWithHistoryReset historyReset)
             historyReset.HistoryCleared += OnServiceHistoryCleared;
@@ -345,6 +346,31 @@ public class ChatViewModel : ExtendedTool, IChatManagerService, IChatSessionHost
         // Services registered after the panel was restored still need a chat to be usable.
         if (_initialized && CurrentSession == null && DraftSession == null)
             OpenNewChat(chatService);
+    }
+
+    private void OnRegisteredServiceEventReceived(object? sender, ChatEvent e)
+    {
+        if (sender is not IChatService service || e is not ChatPrepareMessageEvent prepare) return;
+
+        Dispatcher.UIThread.Post(() => PrepareMessage(service, prepare.Text, prepare.ReplaceExisting));
+    }
+
+    /// <summary>
+    /// Writes text into the input without sending it: in the shown chat if it uses the service, otherwise in a new chat.
+    /// </summary>
+    internal void PrepareMessage(IChatService service, string text, bool replaceExisting = false)
+    {
+        // A chat opened before the panel is loaded would be replaced when the last chat is restored.
+        if (!_initialized) return;
+
+        var left = CurrentSession;
+        var session = ReferenceEquals(ComposerSession?.RegisteredService, service)
+            ? ComposerSession
+            : OpenNewChat(service);
+        // Unsent text of a chat that was unloaded by opening the new one moves along.
+        if (!replaceExisting && left is { CurrentMessage.Length: > 0 } && !_sessions.Contains(left))
+            session?.PrepareMessage(left.CurrentMessage, false);
+        session?.PrepareMessage(text, replaceExisting);
     }
 
     // ── Navigation ────────────────────────────────────────────────────────────
