@@ -51,6 +51,15 @@ public class ChatModule : OneWareModuleBase
         
         dockService.RegisterLayoutExtension<IChatManagerService>(DockShowLocation.Right);
 
+        // File links in answers are clickable in the chat (they open in the IDE), but agents only write them when
+        // told so, e.g. for an image or plot they just generated.
+        serviceProvider.Resolve<IAiFunctionProvider>().RegisterPromptAddition(
+            "Links in the OneWare chat are clickable: a link to a file opens it in the IDE (images in the image " +
+            "viewer), a link to a folder opens it in the file manager. When you mention a file, especially one you " +
+            "created or generated such as an image, plot or report, link it as a Markdown link with its absolute " +
+            "path, e.g. [plot.png](/home/user/project/out/plot.png). Append :<line> to jump to a line. Write spaces " +
+            "in paths as %20.");
+
         windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("AI Chat")
         {
             Header = "AI Chat",

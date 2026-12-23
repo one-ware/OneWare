@@ -24,7 +24,7 @@ internal interface IChatSessionHost
     void StoreTranscript(ChatSessionViewModel session);
 
     /// <summary>The user sends a message from this chat, e.g. from the overview to start it.</summary>
-    void OnSending(ChatSessionViewModel session);
+    void OnSending(ChatSessionViewModel session, string prompt);
 
     /// <summary>The service switched the chat to another session (new chat, replacement or reset).</summary>
     void OnSessionChanged(ChatSessionViewModel session);
@@ -130,6 +130,7 @@ public partial class ChatSessionViewModel : ObservableObject
         service.StatusChanged += OnStatusChanged;
         service.SessionReset += OnSessionReset;
         service.PropertyChanged += OnChatServicePropertyChanged;
+        (service as IChatServiceWithPeerSessions)?.SetAttached(true);
     }
 
     /// <summary>The service as registered with the chat panel, e.g. for the service selector.</summary>
@@ -145,8 +146,28 @@ public partial class ChatSessionViewModel : ObservableObject
     public string Title
     {
         get;
-        set => SetProperty(ref field, value);
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+
+            // Other chats see this chat under its title, e.g. when they list each other.
+            (Service as IChatServiceWithPeerSessions)?.SetSessionName(value == DefaultTitle ? string.Empty : value);
+        }
     } = DefaultTitle;
+
+    /// <summary>Name the user gave the chat; null while it is named after its first message.</summary>
+    public string? CustomTitle { get; internal set; }
+
+    /// <summary>Renames the chat. An empty name names it after its first message again.</summary>
+    internal void Rename(string? title)
+    {
+        title = title?.Trim();
+        CustomTitle = string.IsNullOrEmpty(title) ? null : title;
+
+        var firstMessage = Messages.OfType<ChatMessageUserViewModel>().FirstOrDefault()?.Message;
+        Title = CustomTitle ?? (firstMessage == null ? DefaultTitle : ChatTranscript.BuildChatName(firstMessage));
+        RequestSaveState();
+    }
 
     /// <summary>When the chat was opened; orders new chats on the overview before they are stored.</summary>
     public DateTimeOffset CreatedAt { get; } = DateTimeOffset.Now;
@@ -157,9 +178,15 @@ public partial class ChatSessionViewModel : ObservableObject
         get;
         set
         {
-            if (SetProperty(ref field, value) && value) HasAttention = false;
+            if (!SetProperty(ref field, value) || !value) return;
+
+            HasAttention = false;
+            LastShownAt = DateTimeOffset.Now;
         }
     }
+
+    /// <summary>When the chat was shown last; the least recently shown idle chats are unloaded first.</summary>
+    internal DateTimeOffset LastShownAt { get; private set; } = DateTimeOffset.Now;
 
     /// <summary>Set when the chat finished a turn or waits for the user while it is not shown.</summary>
     public bool HasAttention
@@ -278,7 +305,8 @@ public partial class ChatSessionViewModel : ObservableObject
     }
 
     /// <summary>Shows a stored chat in this chat and resumes its session.</summary>
-    internal async Task LoadSessionAsync(string sessionId, IReadOnlyCollection<ChatMessageState>? states, string? title)
+    internal async Task LoadSessionAsync(string sessionId, IReadOnlyCollection<ChatMessageState>? states, string? title,
+        string? customTitle = null)
     {
         if (Service is not IChatServiceWithSessions sessions) return;
         if (string.Equals(CurrentSessionId, sessionId, StringComparison.Ordinal)) return;
@@ -289,12 +317,13 @@ public partial class ChatSessionViewModel : ObservableObject
         RememberedSessionId = sessionId;
         LoadMessagesFromStates(states ?? []);
         Title = string.IsNullOrWhiteSpace(title) ? DefaultTitle : title;
+        CustomTitle = customTitle;
         IsDirty = false;
 
         if (!await EnsureActivatedAsync()) return;
         if (string.Equals(sessions.CurrentSessionId, sessionId, StringComparison.Ordinal))
         {
-            NotifyContentAdded();
+            NotifyContentAdded(true);
             return;
         }
 
@@ -307,11 +336,14 @@ public partial class ChatSessionViewModel : ObservableObject
         }
 
         _host.OnSessionChanged(this);
-        NotifyContentAdded();
+        NotifyContentAdded(true);
     }
 
-    // Triggers a scroll to bottom
+    /// <summary>New content was added; the view follows it while the end of the chat is in view.</summary>
     public event EventHandler? ContentAdded;
+
+    /// <summary>The view should show the end of the chat, e.g. after the user sent a message.</summary>
+    public event EventHandler? ScrollToEndRequested;
 
     public string CurrentMessage
     {
@@ -584,6 +616,7 @@ public partial class ChatSessionViewModel : ObservableObject
 
         RememberedSessionId = null;
         Title = DefaultTitle;
+        CustomTitle = null;
         _host.OnSessionChanged(this);
 
         Messages.Clear();
@@ -602,7 +635,7 @@ public partial class ChatSessionViewModel : ObservableObject
         var prompt = CurrentMessage.Trim();
         if (string.IsNullOrWhiteSpace(prompt)) return;
 
-        _host.OnSending(this);
+        _host.OnSending(this, prompt);
 
         // The next planning turn gets its own decision block. Steering or queueing happens inside a
         // running turn and must not bring the offer of the current one back.
@@ -649,7 +682,8 @@ public partial class ChatSessionViewModel : ObservableObject
             _notConnectedMessage = null;
         }
 
-        if (!Messages.OfType<ChatMessageUserViewModel>().Any()) Title = ChatTranscript.BuildChatName(prompt);
+        if (CustomTitle == null && !Messages.OfType<ChatMessageUserViewModel>().Any())
+            Title = ChatTranscript.BuildChatName(prompt);
 
         var userMessage = new ChatMessageUserViewModel(prompt);
         ChatMessageAssistantViewModel? assistantMessage = null;
@@ -682,7 +716,7 @@ public partial class ChatSessionViewModel : ObservableObject
         CurrentMessage = string.Empty;
         IsBusy = true;
 
-        NotifyContentAdded();
+        NotifyContentAdded(true);
 
         try
         {
@@ -1183,6 +1217,17 @@ public partial class ChatSessionViewModel : ObservableObject
                 });
                 break;
             }
+            case ChatPeerMessageEvent x:
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    AddMessage(new ChatMessagePeerViewModel(x.SenderName, x.SenderSessionId, x.Content), x.AgentId);
+                    // The message wakes the agent, which starts a turn without a send from this chat.
+                    if (x.AgentId == null) IsBusy = true;
+                    NotifyContentAdded();
+                });
+                break;
+            }
             case ChatUserMessageEvent x:
             {
                 Dispatcher.UIThread.Post(() =>
@@ -1648,8 +1693,9 @@ public partial class ChatSessionViewModel : ObservableObject
     /// Raises <see cref="ContentAdded"/> and schedules a state save, so a crash cannot take the
     /// whole conversation with it.
     /// </summary>
-    private void NotifyContentAdded()
+    private void NotifyContentAdded(bool scrollToEnd = false)
     {
+        if (scrollToEnd) ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
         ContentAdded?.Invoke(this, EventArgs.Empty);
         RequestSaveState();
     }
@@ -1697,6 +1743,7 @@ public partial class ChatSessionViewModel : ObservableObject
         _cancelledQueuedMessages.Clear();
         RememberedSessionId = null;
         Title = DefaultTitle;
+        CustomTitle = null;
         IsDirty = false;
     }
 
@@ -1707,6 +1754,7 @@ public partial class ChatSessionViewModel : ObservableObject
         Service.StatusChanged -= OnStatusChanged;
         Service.SessionReset -= OnSessionReset;
         Service.PropertyChanged -= OnChatServicePropertyChanged;
+        (Service as IChatServiceWithPeerSessions)?.SetAttached(false);
         ReleaseConnectionWaiters(false);
     }
 }

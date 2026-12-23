@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <!-- Transitive dependency of System.IdentityModel.Tokens.Jwt; pinned to the version that fixes
+         CVE-2026-128145 (GHSA-jhxf-6qff-p2jg). Remove once the JWT package depends on a fixed version. -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16"/>
+    </ItemGroup>
+</Project>

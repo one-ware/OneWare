@@ -339,7 +339,7 @@
                 <ListBox ItemsSource="{Binding ActiveRepository.MergeChanges}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          BorderThickness="0" MaxHeight="220"
-                         Name="MergeChangeListBox">
+                         AutoScrollToSelectedItem="False" Name="MergeChangeListBox">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="models:SourceControlFileModel">
                             <Grid ColumnDefinitions="*, Auto, Auto" Margin="14, 0, 4, 0" Height="22">
@@ -420,7 +420,7 @@
                 <ListBox ItemsSource="{Binding ActiveRepository.StagedChanges}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0"
                          MaxHeight="220"
-                         Name="StagedChangeListBox">
+                         AutoScrollToSelectedItem="False" Name="StagedChangeListBox">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="models:SourceControlFileModel">
                             <Grid ColumnDefinitions="*, Auto, Auto" Margin="14, 0, 4, 0" Height="22">
@@ -512,7 +512,7 @@
                 <ListBox ItemsSource="{Binding ActiveRepository.Changes}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          BorderThickness="0"
-                         Name="ChangeListBox">
+                         AutoScrollToSelectedItem="False" Name="ChangeListBox">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="models:SourceControlFileModel">
                             <Grid ColumnDefinitions="*, Auto, Auto" Margin="14, 0, 4, 0" Height="22">

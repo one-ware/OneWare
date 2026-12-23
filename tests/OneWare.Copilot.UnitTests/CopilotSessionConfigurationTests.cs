@@ -111,6 +111,8 @@ public sealed class CopilotSessionConfigurationTests : IDisposable
     [InlineData("skill", false, false)]
     [InlineData("ask_user", false, false)]
     [InlineData("tool_search_tool", false, false)]
+    [InlineData("list_sessions", false, false)]
+    [InlineData("send_session_message", false, false)]
     public void IsExternalTool_SeparatesMcpPermissionsFromTrustedIdeAndIsolatedTools(
         string toolName, bool isClientTool, bool expected)
     {

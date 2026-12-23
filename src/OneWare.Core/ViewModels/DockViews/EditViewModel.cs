@@ -35,6 +35,7 @@ public class EditViewModel : ExtendedDocument, IEditor
     private CompositeDisposable _composite = new();
 
     private IEnumerable<ErrorListItem>? _diagnostics;
+    private int _loadGeneration;
 
     public EditViewModel(string fullPath, ILogger logger, IFileIconService fileIconService, ISettingsService settingsService,
         IMainDockService mainDockService, ILanguageManager languageManager, IWindowService windowService,
@@ -149,9 +150,14 @@ public class EditViewModel : ExtendedDocument, IEditor
 
         Diagnostics = _errorService.GetErrorsForFile(FullPath);
 
+        var generation = _loadGeneration;
+
         async Task OnInitialized()
         {
-            var result = await LoadAsync();
+            var result = await LoadAsync(generation);
+
+            // A newer reload started while this one was loading; that one sets up the editor.
+            if (generation != _loadGeneration) return;
 
             var disableAfterSetting =
                 (int)_settingsService.GetSettingValue<double>("TypeAssistance_DisableLargeFile_Min");
@@ -327,6 +333,7 @@ public class EditViewModel : ExtendedDocument, IEditor
 
     protected override void Reset()
     {
+        _loadGeneration++;
         Editor.SetEnableFolding(false);
         TypeAssistance?.Close();
         _composite.Dispose();
@@ -359,7 +366,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         return true;
     }
 
-    private async Task<bool> LoadAsync()
+    private async Task<bool> LoadAsync(int generation)
     {
         if (string.IsNullOrWhiteSpace(FullPath)) return false;
 
@@ -378,6 +385,10 @@ public class EditViewModel : ExtendedDocument, IEditor
                 return d;
             });
 
+            // Overtaken by a newer reload (or the tab was closed): showing this document now would replace
+            // the newer content, so leave the editor and its loading state to the newer reload.
+            if (generation != _loadGeneration) return false;
+
             doc.SetOwnerThread(Thread.CurrentThread);
 
             Editor.Document = doc;
@@ -388,6 +399,8 @@ public class EditViewModel : ExtendedDocument, IEditor
         }
         catch (Exception e)
         {
+            if (generation != _loadGeneration) return false;
+
             ContainerLocator.Container.Resolve<ILogger>()
                 ?.Error($"Failed loading file {FullPath}", e, false);
 

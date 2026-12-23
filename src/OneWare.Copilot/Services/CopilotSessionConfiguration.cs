@@ -215,15 +215,31 @@ internal static class CopilotSessionConfiguration
             new Dictionary<string, object?>(inner.AdditionalProperties) { [DeferKey] = CopilotToolDefer.Never };
     }
 
+    /// <summary>
+    /// Built-in session management tools a chat may use to talk to other chats. The runtime only offers them
+    /// while the session's management policy enables them, so allowing them here does not expose them.
+    /// <c>create_session</c> and <c>close_session</c> are left out: they ask the host to open or close sessions,
+    /// which the IDE does not show.
+    /// </summary>
+    internal static readonly string[] SessionCommunicationTools = ["list_sessions", SendSessionMessageToolName];
+
     internal static ToolSet BuildAvailableTools() => new ToolSet()
         .AddCustom("*")
         .AddMcp("*")
-        .AddBuiltIn(BuiltInTools.Isolated);
+        .AddBuiltIn(BuiltInTools.Isolated)
+        .AddBuiltIn(SessionCommunicationTools);
 
     /// <summary>The runtime's tool search, which only looks up other tools.</summary>
     internal const string ToolSearchToolName = "tool_search_tool";
 
+    internal static bool IsSessionCommunicationTool(string toolName) =>
+        SessionCommunicationTools.Contains(toolName, StringComparer.Ordinal);
+
+    /// <summary>The session management tool that sends text to another chat, which may act on it.</summary>
+    internal const string SendSessionMessageToolName = "send_session_message";
+
     internal static bool IsExternalTool(string toolName, bool isClientTool) =>
         !isClientTool && toolName != ToolSearchToolName &&
-        !BuiltInTools.Isolated.Contains(toolName, StringComparer.Ordinal);
+        !BuiltInTools.Isolated.Contains(toolName, StringComparer.Ordinal) &&
+        !IsSessionCommunicationTool(toolName);
 }

@@ -10,6 +10,7 @@ public class SourceControlFileModel : ObservableObject
     public SourceControlFileModel(string fullPath, StatusEntry change)
     {
         FullPath = fullPath;
+        Name = Path.GetFileName(fullPath);
         Status = change;
     }
 
@@ -23,7 +24,7 @@ public class SourceControlFileModel : ObservableObject
         set => SetProperty(ref field, value);
     }
 
-    public string Name => Path.GetFileName(FullPath);
+    public string Name { get; }
 
     /// <summary>
     /// Repository relative directory of the file, shown dimmed next to the file name.

@@ -26,6 +26,10 @@ internal static partial class CopilotToolApproval
         "gh", "apt", "apt-get", "brew", "conda", "make", "cmake", "west", "idf.py"
     };
 
+    // Subcommand tools whose leading options don't widen what an approval allows: approving them already
+    // runs whatever the build files say.
+    private static readonly HashSet<string> BuildTools = new(StringComparer.OrdinalIgnoreCase) { "make", "cmake" };
+
     // Commands that run other commands; approving them would approve anything.
     private static readonly HashSet<string> WrapperCommands = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,6 +61,9 @@ internal static partial class CopilotToolApproval
     /// <summary>
     /// The commands a terminal command line runs, as approval prefixes ("git status", "ls"), or null when it
     /// can't be told reliably (command substitution, subshells, multi-line scripts, commands that run others).
+    /// Also null when an approval would reach further than the command it names: environment assignments
+    /// (LD_PRELOAD=…, GIT_EXTERNAL_DIFF=… change what runs), output redirection into files (approving "echo"
+    /// must not approve writing ~/.bashrc) and options before a subcommand ("git -c alias.x=!…").
     /// </summary>
     public static IReadOnlyList<string>? GetCommandPrefixes(string command)
     {
@@ -64,6 +71,8 @@ internal static partial class CopilotToolApproval
         if (command.Contains("$(") || command.Contains('`') || command.Contains("<(") || command.Contains(">(") ||
             command.Contains('\n') || command.Contains('\r'))
             return null;
+
+        if (HasFileRedirect(command)) return null;
 
         var segments = SplitSegments(command);
         if (segments == null) return null;
@@ -74,30 +83,99 @@ internal static partial class CopilotToolApproval
             var tokens = Tokenize(segment);
             if (tokens == null) return null;
 
-            // Leading environment assignments (FOO=bar cmd) don't change which command runs.
-            var start = 0;
-            while (start < tokens.Count && EnvAssignment().IsMatch(tokens[start])) start++;
-            if (start == tokens.Count) continue;
+            if (tokens.Count == 0) continue;
 
-            var identifier = tokens[start];
-            var slash = identifier.LastIndexOfAny(['/', '\\']);
-            if (slash >= 0) identifier = identifier[(slash + 1)..];
+            // Environment assignments (LD_PRELOAD=x ls) can change what a command does.
+            if (EnvAssignment().IsMatch(tokens[0])) return null;
+
+            // A command run by path stays approved by its path: "./ls" or "/tmp/x/git" is not "ls" or "git".
+            var token = tokens[0];
+            var slash = token.LastIndexOfAny(['/', '\\']);
+            var identifier = slash >= 0 ? token[(slash + 1)..] : token;
 
             if (!CommandName().IsMatch(identifier) || WrapperCommands.Contains(identifier)) return null;
+            if (slash >= 0 && !CommandPath().IsMatch(token)) return null;
             if (string.Equals(identifier, "find", StringComparison.OrdinalIgnoreCase) &&
                 tokens.Any(t => FindExecutingOptions.Contains(t, StringComparer.Ordinal)))
                 return null;
 
-            var prefix = identifier;
-            if (SubcommandTools.Contains(identifier) && start + 1 < tokens.Count &&
-                Subcommand().IsMatch(tokens[start + 1]))
-                prefix = $"{identifier} {tokens[start + 1]}";
+            var prefix = slash >= 0 ? token : identifier;
+            if (SubcommandTools.Contains(identifier) && tokens.Count > 1)
+            {
+                // Options before the subcommand ("git -c alias.x=!…", "docker -H …") can make it run anything,
+                // so they would turn an approval of the bare tool into an approval of everything.
+                if (tokens[1].StartsWith('-') && !BuildTools.Contains(identifier)) return null;
+                if (Subcommand().IsMatch(tokens[1])) prefix = $"{prefix} {tokens[1]}";
+            }
 
             if (!prefixes.Contains(prefix, StringComparer.Ordinal)) prefixes.Add(prefix);
         }
 
         return prefixes.Count > 0 ? prefixes : null;
     }
+
+    /// <summary>
+    /// True when the command redirects output into a file. Redirects to another stream ("2>&amp;1") or to
+    /// /dev/null are fine.
+    /// </summary>
+    private static bool HasFileRedirect(string command)
+    {
+        char? quote = null;
+
+        for (var i = 0; i < command.Length; i++)
+        {
+            var c = command[i];
+            if (quote != null)
+            {
+                if (c == quote) quote = null;
+                else if (c == '\\' && quote == '"') i++;
+                continue;
+            }
+
+            if (c is '\'' or '"')
+            {
+                quote = c;
+                continue;
+            }
+
+            if (c == '\\')
+            {
+                i++;
+                continue;
+            }
+
+            if (c != '>') continue;
+
+            var j = i + 1;
+            if (j < command.Length && command[j] is '>' or '|') j++;
+            if (j < command.Length && command[j] == '&' && j + 1 < command.Length &&
+                (char.IsDigit(command[j + 1]) || command[j + 1] == '-'))
+            {
+                i = j + 1;
+                continue;
+            }
+
+            if (j < command.Length && command[j] == '&') j++;
+            while (j < command.Length && char.IsWhiteSpace(command[j])) j++;
+
+            var end = j;
+            while (end < command.Length && !char.IsWhiteSpace(command[end]) && command[end] is not
+                       (';' or '|' or '&' or '<' or '>' or '(' or ')'))
+                end++;
+
+            var target = command[j..end];
+            if (!NullDevices.Contains(target)) return true;
+
+            i = end - 1;
+        }
+
+        return false;
+    }
+
+    private static readonly HashSet<string> NullDevices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "/dev/null", "$null", "NUL"
+    };
 
     /// <summary>Splits at ";", "|", "||", "&amp;&amp;" and "&amp;" outside quotes; "2>&amp;1" and "&amp;>" stay intact.</summary>
     private static List<string>? SplitSegments(string command)
@@ -212,6 +290,9 @@ internal static partial class CopilotToolApproval
 
     [GeneratedRegex(@"^[A-Za-z0-9_][A-Za-z0-9_.+-]*$")]
     private static partial Regex CommandName();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_.~:/\\+-]+$")]
+    private static partial Regex CommandPath();
 
     [GeneratedRegex("^[a-z][a-z0-9-]*$")]
     private static partial Regex Subcommand();

@@ -49,7 +49,7 @@ public abstract partial class CopilotChatServiceBase(
     IMainDockService mainDockService,
     IPaths paths,
     IChatAgentService agentService)
-    : ObservableObject, IChatServiceWithParallelSessions
+    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithPeerSessions
 {
     private CopilotClient? _client;
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -179,7 +179,35 @@ public abstract partial class CopilotChatServiceBase(
         @"<skill-context(?:\s+name=""(?<name>[^""]*)"")?[^>]*>(?<content>.*?)</skill-context>",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
+    /// <summary>The available models for the UI. Changed on the UI thread only; code reads <see cref="ModelSnapshot"/>.</summary>
     public ObservableCollection<ModelInfo> Models { get; } = [];
+
+    private ModelInfo[] _modelSnapshot = [];
+
+    /// <summary>
+    /// The available models, safe to read from any thread. The runtime can (re)start off the UI thread, e.g. on a
+    /// restart, while chats look up models, and reading <see cref="Models"/> while it is refilled fails.
+    /// </summary>
+    protected IReadOnlyList<ModelInfo> ModelSnapshot => Volatile.Read(ref _modelSnapshot);
+
+    /// <summary>Replaces the available models and updates <see cref="Models"/> on the UI thread.</summary>
+    private void ReplaceModels(IEnumerable<ModelInfo?> models)
+    {
+        Volatile.Write(ref _modelSnapshot, models.OfType<ModelInfo>().ToArray());
+
+        if (Dispatcher.UIThread.CheckAccess()) ApplyModelSnapshot();
+        else Dispatcher.UIThread.Post(ApplyModelSnapshot);
+    }
+
+    private void ApplyModelSnapshot()
+    {
+        var snapshot = Volatile.Read(ref _modelSnapshot);
+        if (Models.SequenceEqual(snapshot)) return;
+
+        Models.Clear();
+        foreach (var model in snapshot) Models.Add(model);
+        RefreshFilteredModels();
+    }
 
     public ObservableCollection<ModelInfo> FilteredModels { get; } = [];
 
@@ -283,9 +311,7 @@ public abstract partial class CopilotChatServiceBase(
         AccountStatusText = owner.AccountStatusText;
         CanSignOut = owner.CanSignOut;
 
-        Models.Clear();
-        Models.AddRange(owner.Models.ToArray());
-        RefreshFilteredModels();
+        ReplaceModels(owner.ModelSnapshot);
         SetAutoTiers(owner.AutoTiers.ToArray());
 
         if (SelectedModel == null)
@@ -360,9 +386,10 @@ public abstract partial class CopilotChatServiceBase(
 
         FilteredModels.Clear();
 
+        var models = ModelSnapshot;
         var source = string.IsNullOrEmpty(query)
-            ? Models
-            : Models.Where(m =>
+            ? models
+            : models.Where(m =>
                 m.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 m.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
 
@@ -377,11 +404,12 @@ public abstract partial class CopilotChatServiceBase(
     {
         if (string.IsNullOrWhiteSpace(modelId)) return null;
 
-        var exact = Models.FirstOrDefault(x => string.Equals(x.Id, modelId, StringComparison.OrdinalIgnoreCase));
+        var models = ModelSnapshot;
+        var exact = models.FirstOrDefault(x => string.Equals(x.Id, modelId, StringComparison.OrdinalIgnoreCase));
         if (exact != null) return exact;
 
         var normalized = NormalizeModelId(modelId);
-        return Models.FirstOrDefault(x => NormalizeModelId(x.Id) == normalized);
+        return models.FirstOrDefault(x => NormalizeModelId(x.Id) == normalized);
     }
 
     private ModelInfo? ResolveDefaultSelectedModel()
@@ -389,7 +417,7 @@ public abstract partial class CopilotChatServiceBase(
         var selectedModelSetting = settingsService.GetSettingValue<string>(GetSelectedModelSettingKey());
         return ResolveModel(selectedModelSetting) ??
                ResolveModel(DefaultModelId) ??
-               Models.FirstOrDefault();
+               ModelSnapshot.FirstOrDefault();
     }
 
     /// <summary>Model selected while the user hasn't picked one; falls back to the first model when unavailable.</summary>
@@ -539,11 +567,23 @@ public abstract partial class CopilotChatServiceBase(
     public ObservableCollection<string> ReasoningEfforts { get; } = [];
 
     public const string ApprovalModeDefault = "Default";
+    public const string ApprovalModeAssisted = "Assisted";
     public const string ApprovalModeBypass = "Bypass Approval";
+
+    /// <summary>
+    /// Former approval mode that combined Bypass Approval with the Autopilot interaction mode. Stored settings are
+    /// migrated on startup; the value is still read as that combination.
+    /// </summary>
     public const string ApprovalModeAutopilot = "Autopilot";
 
     public ObservableCollection<string> ApprovalModes { get; } =
-        [ApprovalModeDefault, ApprovalModeBypass, ApprovalModeAutopilot];
+        [ApprovalModeDefault, ApprovalModeAssisted, ApprovalModeBypass];
+
+    public const string InteractionModeInteractive = "Interactive";
+    public const string InteractionModeAutopilot = "Autopilot";
+
+    public ObservableCollection<string> InteractionModes { get; } =
+        [InteractionModeInteractive, InteractionModeAutopilot];
 
     /// <summary>
     /// Quick-access mirror of the <see cref="CopilotModule.CopilotApprovalModeSettingKey"/> setting.
@@ -564,10 +604,33 @@ public abstract partial class CopilotChatServiceBase(
         }
     }
 
+    /// <summary>
+    /// Quick-access mirror of the <see cref="CopilotModule.CopilotInteractionModeSettingKey"/> setting. Controls
+    /// whether the agent asks the user questions (Interactive) or decides on its own and keeps going (Autopilot),
+    /// independently of how permission requests are approved.
+    /// </summary>
+    public string SelectedInteractionMode
+    {
+        get
+        {
+            if (settingsService.GetSettingValue<string>(CopilotModule.CopilotApprovalModeSettingKey) ==
+                ApprovalModeAutopilot) return InteractionModeAutopilot;
+
+            var value = settingsService.GetSettingValue<string>(CopilotModule.CopilotInteractionModeSettingKey);
+            return string.IsNullOrWhiteSpace(value) ? InteractionModeInteractive : value;
+        }
+        set
+        {
+            if (value == SelectedInteractionMode) return;
+            settingsService.SetSettingValue(CopilotModule.CopilotInteractionModeSettingKey, value);
+            OnPropertyChanged();
+        }
+    }
+
     private bool IsApprovalBypassed =>
         SelectedApprovalMode is ApprovalModeBypass or ApprovalModeAutopilot;
 
-    private bool IsAutopilot => SelectedApprovalMode == ApprovalModeAutopilot;
+    private bool IsAutopilot => SelectedInteractionMode == InteractionModeAutopilot;
 
     public const string ContextTierDefault = "Default";
     public const string ContextTierLong = "Long Context";
@@ -997,6 +1060,8 @@ public abstract partial class CopilotChatServiceBase(
         _approvalModeSyncInitialized = true;
         settingsService.GetSettingObservable<string>(CopilotModule.CopilotApprovalModeSettingKey)
             .Subscribe(_ => OnPropertyChanged(nameof(SelectedApprovalMode)));
+        settingsService.GetSettingObservable<string>(CopilotModule.CopilotInteractionModeSettingKey)
+            .Subscribe(_ => OnPropertyChanged(nameof(SelectedInteractionMode)));
     }
 
     public Control TopUiExtension
@@ -1729,9 +1794,7 @@ public abstract partial class CopilotChatServiceBase(
             StatusChanged?.Invoke(this, new StatusEvent(true, $"Copilot started"));
             Blocker = null;
 
-            Models.Clear();
-            Models.AddRange(models.ToArray());
-            RefreshFilteredModels();
+            ReplaceModels(models);
             SetAutoTiers(autoTiers);
             Dispatcher.UIThread.Post(PublishAutoTierSetting);
 
@@ -2111,12 +2174,14 @@ public abstract partial class CopilotChatServiceBase(
                 ExcludedTools = ExcludedBuiltInTools.ToList(),
                 CustomAgents = BuildCustomAgents(),
                 ClientName = "OneWare Studio",
+                PermissionMode = RuntimePermissionMode,
                 OnPermissionRequest = OnPermissionRequestAsync,
                 OnUserInputRequest = OnUserInputRequestAsync,
                 OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
                 Hooks = new SessionHooks
                 {
-                    OnPreToolUse = OnPreToolUseAsync
+                    OnPreToolUse = OnPreToolUseAsync,
+                    OnPostToolUse = OnPostToolUseAsync
                 }
             };
 
@@ -2145,12 +2210,14 @@ public abstract partial class CopilotChatServiceBase(
                     AvailableTools = CopilotSessionConfiguration.BuildAvailableTools(),
                     ExcludedTools = ExcludedBuiltInTools.ToList(),
                     CustomAgents = BuildCustomAgents(),
+                    PermissionMode = RuntimePermissionMode,
                     OnPermissionRequest = OnPermissionRequestAsync,
                     OnUserInputRequest = OnUserInputRequestAsync,
                     OnExitPlanModeRequest = OnExitPlanModeRequestAsync,
                     Hooks = new SessionHooks
                     {
-                        OnPreToolUse = OnPreToolUseAsync
+                        OnPreToolUse = OnPreToolUseAsync,
+                        OnPostToolUse = OnPostToolUseAsync
                     }
                 };
                 CopilotSessionConfiguration.ApplyDiscovery(resumeConfig, workingDirectory, skillDirectories);
@@ -2183,6 +2250,8 @@ public abstract partial class CopilotChatServiceBase(
         }
 
         _subscription = _session.On<SessionEvent>(HandleSessionEvent);
+        await ApplySessionCommunicationAsync(_session);
+        SyncPermissionModeWithSetting();
 
         if (!_toolsChangedSubscribed)
         {
@@ -2389,8 +2458,9 @@ public abstract partial class CopilotChatServiceBase(
 
         await ApplyAgentModelAsync(agent).ConfigureAwait(false);
 
-        var attachments = CollectAttachments();
-        if (attachments != null) options.Attachments = attachments;
+        var attachments = CollectAttachments() ?? new List<Attachment>();
+        attachments.AddRange(TakeSessionMentions(prompt));
+        if (attachments.Count > 0) options.Attachments = attachments;
 
         var sdkMode = mode switch
         {
@@ -2505,6 +2575,8 @@ public abstract partial class CopilotChatServiceBase(
             _toolsChangedSubscribed = false;
         }
         Interlocked.Exchange(ref _toolsRefreshCts, null)?.Cancel();
+        Interlocked.Exchange(ref _sessionCommunicationSubscription, null)?.Dispose();
+        Interlocked.Exchange(ref _permissionModeSubscription, null)?.Dispose();
         UnsubscribeFromProjectChanges();
 
         ReleasePendingInputRequests();
@@ -2568,6 +2640,7 @@ public abstract partial class CopilotChatServiceBase(
 
         if (_session != null)
         {
+            UnregisterOneWareSession(_session.SessionId);
             await _session.DisposeAsync();
             _session = null;
         }
@@ -2698,6 +2771,11 @@ public abstract partial class CopilotChatServiceBase(
                     x.Data.ToolCallId,
                     x.Data.Success,
                     x.Data.Error?.Message ?? Truncate(x.Data.Result?.Content)) { AgentId = toolAgentId });
+                break;
+            }
+            case SystemNotificationEvent x when agentId == null:
+            {
+                HandlePeerMessage(x);
                 break;
             }
             case UserMessageEvent x when agentId == null:
@@ -3206,8 +3284,9 @@ public abstract partial class CopilotChatServiceBase(
 
         var pinned = string.IsNullOrWhiteSpace(agent?.Model)
             ? null
-            : Models.FirstOrDefault(x => string.Equals(x.Id, agent!.Model, StringComparison.OrdinalIgnoreCase))
-              ?? Models.FirstOrDefault(x => string.Equals(x.Name, agent!.Model, StringComparison.OrdinalIgnoreCase));
+            : ModelSnapshot.FirstOrDefault(x => string.Equals(x.Id, agent!.Model, StringComparison.OrdinalIgnoreCase))
+              ?? ModelSnapshot.FirstOrDefault(x =>
+                  string.Equals(x.Name, agent!.Model, StringComparison.OrdinalIgnoreCase));
 
         var target = pinned ?? userModel;
 
@@ -3260,6 +3339,9 @@ public abstract partial class CopilotChatServiceBase(
     {
         var agent = agentService.SelectedAgent;
         if (agent == null) return null;
+
+        if (CopilotSessionConfiguration.IsSessionCommunicationTool(toolName))
+            return GetSessionCommunicationDenyReason(toolName, agent);
 
         var isOneWareTool = toolProvider.IsFunctionReadOnly(toolName);
         if (isOneWareTool == null &&
@@ -3365,6 +3447,10 @@ public abstract partial class CopilotChatServiceBase(
     {
         // The selected agent restricts which tools may run, no matter how permissions are configured.
         var denyReason = GetAgentToolDenyReason(input.ToolName);
+        if (denyReason == null &&
+            input.ToolName == CopilotSessionConfiguration.SendSessionMessageToolName &&
+            IsSessionCommunicationOneWareOnly)
+            denyReason = GetSessionMessageTargetDenyReason(input.ToolArgs, IsOneWareSession);
         if (denyReason != null)
             return Task.FromResult<PreToolUseHookOutput?>(new PreToolUseHookOutput
             {
@@ -3444,7 +3530,14 @@ public abstract partial class CopilotChatServiceBase(
         if (scope != null && IsApprovedInChat(sessionId, scope.Keys))
             return Task.FromResult(PermissionDecision.ApproveOnce());
 
+        // Assisted: the runtime's judge found the request covered by what the user asked for.
+        var assessment = IsAssistedApproval ? invocation.AssistedApprovalAssessment : null;
+        if (IsApprovedByJudge(request, assessment))
+            return Task.FromResult(PermissionDecision.ApproveOnce());
+
         var message = BuildPermissionMessage(request);
+        if (DescribeAssessment(assessment) is { } judgeNote)
+            message += $"\n\n{judgeNote}";
 
         var responseSource = new TaskCompletionSource<PermissionDecision>(
             TaskCreationOptions.RunContinuationsAsynchronously);

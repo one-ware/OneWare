@@ -43,6 +43,13 @@ internal static class ChatTranscript
                     Message = image.Description,
                     ToolName = image.ToolName
                 };
+            case ChatMessagePeerViewModel peer:
+                return new ChatMessageState(ChatMessageKind.Peer)
+                {
+                    Message = peer.SenderName,
+                    Id = peer.SenderSessionId,
+                    Content = peer.Content
+                };
             case ChatMessageErrorViewModel:
                 // Error chat messages are intentionally not serialized.
                 return null;
@@ -118,6 +125,15 @@ internal static class ChatTranscript
                     Description = state.Message,
                     ToolName = state.ToolName
                 };
+                return true;
+            case ChatMessageKind.Peer:
+                if (string.IsNullOrWhiteSpace(state.Content))
+                {
+                    message = null!;
+                    return false;
+                }
+
+                message = new ChatMessagePeerViewModel(state.Message ?? "another session", state.Id, state.Content);
                 return true;
             case ChatMessageKind.Skill:
                 if (string.IsNullOrWhiteSpace(state.SkillName))
@@ -224,5 +240,8 @@ internal enum ChatMessageKind
     Tool,
     Skill,
     SubAgent,
-    Image
+    Image,
+
+    /// <summary>A message from another chat session.</summary>
+    Peer
 }
