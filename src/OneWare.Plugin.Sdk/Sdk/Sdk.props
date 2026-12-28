@@ -1,0 +1,24 @@
+<Project>
+    <!--
+        OneWare.Plugin.Sdk, imported from the Directory.Build.props of a plugin repository.
+
+        Package mode (default): OneWareReference items become NuGet packages of the SDK's own version.
+        Source mode:            set OneWareSourcePath to a OneWare checkout and they become project references,
+                                so host and plugin can be changed together without publishing packages.
+    -->
+    <Import Project="Version.props" Condition="Exists('$(MSBuildThisFileDirectory)Version.props')"/>
+    <Import Project="HostPackages.props"/>
+
+    <PropertyGroup>
+        <OneWarePluginSdk>true</OneWarePluginSdk>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <LangVersion>latest</LangVersion>
+        <SelfContained>false</SelfContained>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+
+        <!-- Plugins are published per RID. RID-agnostic sub-projects would ship the natives of every platform. -->
+        <IsRidAgnostic>false</IsRidAgnostic>
+    </PropertyGroup>
+</Project>

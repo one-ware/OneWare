@@ -49,6 +49,50 @@ public static class PluginAssemblyLoader
     }
 
     /// <summary>
+    ///     Id of a plugin that is not installed, for example a build output: the id of its manifest, or the folder name.
+    /// </summary>
+    public static string GetPluginId(string pluginPath)
+    {
+        return PluginManifest.Load(pluginPath)?.Id ?? GetFolderName(pluginPath);
+    }
+
+    /// <summary>
+    ///     Name of the plugin folder. Installed plugins are stored in a folder with their package id.
+    /// </summary>
+    public static string GetFolderName(string pluginPath)
+    {
+        return Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pluginPath)));
+    }
+
+    /// <summary>
+    ///     Splits the value of <c>--modules</c> / <c>ONEWARE_MODULES</c>, plugin folders separated by <c>;</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ParseModulePaths(string? value)
+    {
+        return value == null
+            ? []
+            : value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(Path.GetFullPath)
+                .ToList();
+    }
+
+    /// <summary>
+    ///     Selects the plugins to load. A plugin given with <c>--modules</c> replaces the installed plugin with the
+    ///     same id, so a plugin can be developed without uninstalling its released version.
+    /// </summary>
+    public static IReadOnlyList<string> SelectPlugins(IEnumerable<string> modulePaths, IEnumerable<string> installedPaths)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var modules = modulePaths.Where(path => ids.Add(GetPluginId(path))).ToList();
+
+        return
+        [
+            .. modules,
+            .. installedPaths.Where(path => !ids.Contains(GetFolderName(path)) && !ids.Contains(GetPluginId(path)))
+        ];
+    }
+
+    /// <summary>
     ///     Orders plugin folders so plugins that extend another plugin are loaded after it.
     /// </summary>
     public static IReadOnlyList<string> SortByDependencies(IEnumerable<string> pluginPaths)

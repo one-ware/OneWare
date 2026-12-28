@@ -53,7 +53,8 @@ public class PluginService : IPluginService
     {
         var initialAssemblies = AppDomain.CurrentDomain.GetAssemblies().ToHashSet();
 
-        var plugin = new Plugin(Path.GetFileName(path), path);
+        var plugin = new Plugin(
+            IsInstalled(path) ? PluginAssemblyLoader.GetFolderName(path) : PluginAssemblyLoader.GetPluginId(path), path);
         _installedPlugins.Add(plugin);
 
         var compatibility = PluginCompatibilityChecker.CheckCompatibilityPath(path, _pluginAssemblies);
@@ -110,6 +111,14 @@ public class PluginService : IPluginService
         return plugin;
     }
 
+    private bool IsInstalled(string path)
+    {
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+        return parent != null &&
+               string.Equals(parent, Path.TrimEndingDirectorySeparator(Path.GetFullPath(_paths.PluginsDirectory)),
+                   OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
     private string CreateSessionCopy(string path)
     {
         var realPath = Path.Combine(_pluginDirectory, Path.GetFileName(path));
@@ -122,7 +131,8 @@ public class PluginService : IPluginService
     {
         try
         {
-            if (Directory.Exists(plugin.Path)) Directory.Delete(plugin.Path, true);
+            // Folders given with --modules belong to the developer of the plugin
+            if (IsInstalled(plugin.Path) && Directory.Exists(plugin.Path)) Directory.Delete(plugin.Path, true);
             _installedPlugins.Remove(plugin);
         }
         catch (Exception e)

@@ -5,12 +5,12 @@ and how UniversalFpgaProject support is wired so you can extend it safely.
 
 ## Quick start
 
-1) Create a class library that references `OneWare.Essentials`.
+1) Create a plugin with `dotnet new oneware.extension -o MyCompany.MyPlugin` (install the templates once with
+   `dotnet new install OneWare.Templates`), or a class library that uses [`OneWare.Plugin.Sdk`](#oneware-plugin-sdk).
 2) Implement a GUI module by deriving from `OneWare.Essentials.Services.OneWareModuleBase`.
 3) Optionally implement a CLI module by deriving from `OneWare.Essentials.Services.OneWareCliModuleBase`.
-4) Reference OneWare packages with `Private="false"`. The build writes `oneware-plugin.json` next to your
-   plugin assemblies.
-5) Package the plugin as a folder (assemblies + `oneware-plugin.json`) and install it via the plugin manager.
+4) Start OneWare Studio with your plugin: `dotnet run --project src/MyCompany.MyPlugin`.
+5) Create the release files with `dotnet build -c Release -t:PackPlugin` and publish them for the package manager.
 
 Minimal module example:
 
@@ -67,6 +67,84 @@ public sealed class MyPluginCliModule : OneWareCliModuleBase
 }
 ```
 
+### OneWare Plugin SDK
+
+`OneWare.Plugin.Sdk` is an MSBuild SDK for plugin repositories. It sets the project defaults (`net11.0`, nullable,
+compiled bindings), references OneWare and the packages it ships, writes the manifest, starts Studio with the plugin and
+creates the release files. It is imported once per repository in `Directory.Build.props` and `Directory.Build.targets`
+(see [its README](../src/OneWare.Plugin.Sdk/README.md) for both files). `global.json` pins the version, which is
+also the OneWare version the plugin is built against:
+
+```json
+{ "msbuild-sdks": { "OneWare.Plugin.Sdk": "2027.1.0" } }
+```
+
+A plugin project only contains what is specific to it:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Version>1.0.0</Version>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+    </PropertyGroup>
+    <ItemGroup>
+        <OneWareReference Include="OneWare.UniversalFpgaProjectSystem"/>
+    </ItemGroup>
+</Project>
+```
+
+| Item | Use for |
+|---|---|
+| `OneWareReference` | OneWare assemblies. `OneWare.Essentials` is added to plugins automatically |
+| `HostPackageReference` | Third-party packages OneWare Studio ships (Avalonia, SkiaSharp, Jint, ...), without a version. Only needed in projects without an `OneWareReference`, which brings them along |
+| `PackageReference` | Everything else. It is shipped with the plugin |
+
+Files the host already has are never copied into the plugin, even when another package depends on them.
+
+**Changing OneWare and a plugin together (source mode).** Set `OneWareSourcePath` to an OneWare checkout in
+`OneWare.local.props`, which should be git-ignored:
+
+```xml
+<Project>
+    <PropertyGroup>
+        <OneWareSourcePath>$(MSBuildThisFileDirectory)../OneWare</OneWareSourcePath>
+    </PropertyGroup>
+</Project>
+```
+
+The references are now project references: a change in OneWare is available in the plugin with the next build, without
+publishing a NuGet package. CI and releases use the published packages because the file is not committed.
+
+**Running.** `dotnet run` (or F5 in an IDE that supports `dotnet run` projects) starts Studio with the plugin: in source
+mode from the checkout, otherwise the `OneWareStudio` on the `PATH` or in `OneWareStudioPath`. The plugin replaces an
+installed version with the same id for this session, the installed files are not touched. Arguments after `--` are
+passed to Studio, so CLI commands can be tested the same way: `dotnet run --project src/MyPlugin -- myplugin ping`.
+
+**Releasing.** `dotnet build -c Release -t:PackPlugin` writes `<id>_<version>_<target>.zip`, `oneware-plugin.json` and
+`compatibility.txt` to `bin/plugin/`. Add `-r <rid>` for a plugin with platform-specific files, otherwise the target is
+`all`. Upload `compatibility.txt` as well: OneWare Studio 1.x reads it and sees that it cannot use this version.
+To process the assemblies between build and packaging (for example with an obfuscator), build first and then run
+`dotnet msbuild -t:WritePluginReleaseFiles` with the same configuration and RID.
+
+| Property | Effect |
+|---|---|
+| `OneWarePluginId` | Package id of the plugin, default is the assembly name |
+| `OneWareSourcePath` | OneWare checkout for source mode |
+| `OneWareStudioPath` | Studio executable for `dotnet run` |
+| `OneWareRunArguments` | Additional Studio arguments for `dotnet run`, for example `--oneware-appdata-dir` for separate settings |
+| `OneWareRunModules` | Folders of more plugins to load with `dotnet run`, separated by `;` |
+| `HostPackagesPrivate` | `true` copies host packages to the output, for libraries that also run without Studio. Default for tests |
+| `PluginPackageDirectory`, `PluginContentDirectory`, `PluginTarget` | Output folder, folder to zip and target name of `PackPlugin` |
+| `AllowSourceRelease` | Allows `PackPlugin` in source mode for test builds |
+
+| Code | Meaning |
+|---|---|
+| `OWP001` | `OneWareSourcePath` is not an OneWare checkout |
+| `OWP002` | `HostPackageReference` to a package OneWare Studio does not ship, use `PackageReference` |
+| `OWP003` | `PackPlugin` in source mode. The result could need APIs no released Studio has |
+| `OWP004` | The folder to zip contains no `oneware-plugin.json` |
+| `OWP005` | A package needs a newer version of a host package than Studio ships, the plugin would fail to load |
+
 ### Plugin manifest (oneware-plugin.json)
 
 Every plugin ships an `oneware-plugin.json` at its root. It lists the assemblies the plugin expects from
@@ -75,6 +153,7 @@ OneWare Studio or from other plugins, with the versions it was built against:
 ```json
 {
   "manifestVersion": 1,
+  "id": "MyCompany.MyPlugin",
   "dependencies": {
     "OneWare.Essentials": "2027.1.0.0",
     "OneWare.UniversalFpgaProjectSystem": "2027.1.0.0"
@@ -82,10 +161,13 @@ OneWare Studio or from other plugins, with the versions it was built against:
 }
 ```
 
+`id` is the package id (`OneWarePluginId`). It is optional, and used to replace the installed plugin when a development
+build is loaded with `--modules`.
+
 The `OneWare.Essentials` package generates this file for every project with `EnableDynamicLoading=true`. All
 `PackageReference` and `ProjectReference` items marked `Private="false"` are written with their assembly version,
 and the file is copied to the build and publish output. Set `OneWareGeneratePluginManifest=false` to write it
-yourself.
+yourself. Without the plugin SDK, a project looks like this:
 
 ```msbuild
 <Project Sdk="Microsoft.NET.Sdk">
@@ -144,10 +226,13 @@ newest `OneWare.Essentials` to find those.
 
 ### Migrating from compatibility.txt (OneWare Studio 2027.1)
 
-1. Target `net11.0` and reference `OneWare.Essentials` `2027.1.0` or newer.
+1. Switch the repository to [`OneWare.Plugin.Sdk`](#oneware-plugin-sdk), or target `net11.0` and reference
+   `OneWare.Essentials` `2027.1.0` or newer.
 2. Remove the custom `GenerateCompatibilityFile` target and any `compatibility.txt` from the project.
-3. Publish `oneware-plugin.json` instead of `compatibility.txt` as release asset, and rename `compatibilityUrl` in
-   package manifests to `manifestUrl`.
+3. Publish `oneware-plugin.json` as release asset, and rename `compatibilityUrl` in package manifests to `manifestUrl`.
+4. Set `"minStudioVersion": "2027.1.0"` on the new version in the package manifest. Also keep publishing the
+   `compatibility.txt` that `PackPlugin` writes: OneWare Studio versions before 1.0.31 ignore `minStudioVersion` and
+   treat a missing file as compatible.
 
 ### Migrating plugins to OneWare Studio 2027.1
 
@@ -173,7 +258,17 @@ newest `OneWare.Essentials` to find those.
   - `WhenAnyValue` → DynamicData's `WhenValueChanged` or `INotifyPropertyChanged`
   - Use CommunityToolkit.Mvvm (`ObservableObject`, `RelayCommand`) instead of `ReactiveObject` / `ReactiveCommand`.
 - **OpenCvSharp5**: `OpenCvSharp4` is replaced by `OpenCvSharp5` 5.1 with the official runtimes. Update your
-  package references.
+  package references. Passing a `null` `Mat` as an optional `InputArray` (for example a mask) now throws, pass
+  `default` instead. The native functions of `features2d` and `calib3d` moved to `features` and `geometry`.
+- **SkiaSharp 4** (from 2.88). These changes are easy to miss because they only show at runtime:
+  - `SKFilterQuality` is gone. For the same result as before use `SKCubicResampler.Mitchell` for `High` when enlarging
+    and linear filtering on the nearest mipmap (`SKFilterMode.Linear`, `SKMipmapMode.Nearest`) when reducing the size.
+  - Text size and measuring moved from `SKPaint` to `SKFont`.
+  - Runtime shaders (SkSL): `sample(child, coord)` is now `child.eval(coord)`, and loops need constant bounds. Test that
+    `SKRuntimeEffect.CreateShader` returns no errors for each shader.
+- **`(decimal)` casts**: .NET 11 converts `double` to `decimal` exactly, so `(decimal)305.6` has digits like
+  `305.60000000000002...`. This is visible in `NumericUpDown`. Convert through the shortest text form instead:
+  `decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)`.
 - **Project folders**: `IProjectFolder.GetFolder` returns `null` when the folder does not exist.
 - **Text files**: use `OneWare.Essentials.Helpers.TextFile` to change files of the user. It keeps their encoding,
   `File.ReadAllText` / `WriteAllText` do not.
@@ -859,6 +954,8 @@ Use `IWindowService.RegisterUiExtension` with the constants of `UiExtensionPoint
 
 - Ensure `oneware-plugin.json` matches the core dependency versions (same major version, not newer than the
   running OneWare Studio).
+- To test a local build without installing it, start Studio with `--modules <folder>` (several folders are separated by
+  `;`). `dotnet run` in a repository with `OneWare.Plugin.Sdk` does this for you.
 - Verify your module class is public and implements `IOneWareModule` and/or `IOneWareCliModule`.
 - If CLI commands do not appear under `oneware --help`, verify the assembly is copied with the
   plugin and the command name does not collide with an existing top-level command or alias.

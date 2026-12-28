@@ -149,34 +149,27 @@ internal sealed class CliModuleLoader(CliHostBuilderContext cliHostBuilder)
         cliHostBuilder.Logger.LogWarning("{Message}", message);
     }
 
-    private IEnumerable<string> GetCliPluginDirectories()
+    private IReadOnlyList<string> GetCliPluginDirectories()
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        if (Directory.Exists(cliHostBuilder.Paths.PluginsDirectory))
-            foreach (var pluginDirectory in Directory.GetDirectories(cliHostBuilder.Paths.PluginsDirectory))
-            {
-                var fullPath = Path.GetFullPath(pluginDirectory);
-                if (seen.Add(fullPath))
-                    yield return fullPath;
-            }
-
-        var moduleValue = Environment.GetEnvironmentVariable("ONEWARE_MODULES");
-        if (string.IsNullOrWhiteSpace(moduleValue))
-            yield break;
-
-        foreach (var modulePath in moduleValue.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var modulePaths = new List<string>();
+        foreach (var path in PluginAssemblyLoader.ParseModulePaths(Environment.GetEnvironmentVariable("ONEWARE_MODULES")))
         {
-            var fullPath = Path.GetFullPath(modulePath);
-            if (!Directory.Exists(fullPath))
+            if (Directory.Exists(path))
             {
-                _pluginDiscoveryComplete = false;
-                _pluginDiscoveryErrors.Add($"Module directory not found: '{fullPath}'.");
-                cliHostBuilder.Logger.LogWarning("CLI module directory not found: '{PluginPath}'.", fullPath);
+                modulePaths.Add(path);
+                continue;
             }
-            else if (seen.Add(fullPath))
-                yield return fullPath;
+
+            _pluginDiscoveryComplete = false;
+            _pluginDiscoveryErrors.Add($"Module directory not found: '{path}'.");
+            cliHostBuilder.Logger.LogWarning("CLI module directory not found: '{PluginPath}'.", path);
         }
+
+        var installedPaths = Directory.Exists(cliHostBuilder.Paths.PluginsDirectory)
+            ? Directory.GetDirectories(cliHostBuilder.Paths.PluginsDirectory)
+            : [];
+
+        return PluginAssemblyLoader.SelectPlugins(modulePaths, installedPaths);
     }
 
     private IReadOnlyList<IOneWareCliModule> LoadCliModulesFromPath(string path)

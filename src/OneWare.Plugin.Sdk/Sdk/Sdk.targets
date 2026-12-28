@@ -1,0 +1,173 @@
+<Project>
+    <!--
+        Item types for plugin projects:
+          OneWareReference       a OneWare assembly, for example OneWare.UniversalFpgaProjectSystem.
+                                 Plugins (EnableDynamicLoading=true) reference OneWare.Essentials automatically.
+          HostPackageReference   a third-party package OneWare Studio ships, for example SkiaSharp. Uses the host's
+                                 version. Only needed in projects without an OneWareReference, which brings these along.
+    -->
+    <PropertyGroup>
+        <_OneWareIsPlugin Condition="'$(EnableDynamicLoading)' == 'true' and '$(IsTestProject)' != 'true'">true</_OneWareIsPlugin>
+        <_OneWareUseSource Condition="'$(OneWareSourcePath)' != ''">true</_OneWareUseSource>
+        <!-- Tests and standalone packages (HostPackagesPrivate=true) run without OneWare Studio and need the files. -->
+        <HostPackagesPrivate Condition="'$(HostPackagesPrivate)' == '' and '$(IsTestProject)' == 'true'">true</HostPackagesPrivate>
+        <_OneWareExcludeAssets Condition="'$(HostPackagesPrivate)' != 'true'">runtime;native</_OneWareExcludeAssets>
+        <_OneWareExcludeAssets Condition="'$(HostPackagesPrivate)' == 'true'">none</_OneWareExcludeAssets>
+        <_OneWarePrivate Condition="'$(HostPackagesPrivate)' != 'true'">false</_OneWarePrivate>
+        <_OneWarePrivate Condition="'$(HostPackagesPrivate)' == 'true'">true</_OneWarePrivate>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_OneWareIsPlugin)' == 'true' and '$(DisableImplicitOneWareReference)' != 'true'">
+        <OneWareReference Remove="OneWare.Essentials"/>
+        <OneWareReference Include="OneWare.Essentials"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_OneWareUseSource)' != 'true'">
+        <PackageReference Include="@(OneWareReference)" Version="$(OneWareVersion)"
+                          Private="$(_OneWarePrivate)" ExcludeAssets="$(_OneWareExcludeAssets)"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_OneWareUseSource)' == 'true'">
+        <ProjectReference Include="@(OneWareReference->'$(OneWareSourcePath)/src/%(Identity)/%(Identity).csproj')"
+                          Private="$(_OneWarePrivate)" ExcludeAssets="$(_OneWareExcludeAssets)"/>
+    </ItemGroup>
+
+    <!-- HostPackageReference: join with the host's version list -->
+    <ItemGroup>
+        <_OneWareRequestedHostPackage Include="@(OneWareHostPackage)"/>
+        <_OneWareNotRequested Include="@(_OneWareRequestedHostPackage)" Exclude="@(HostPackageReference)"/>
+        <_OneWareRequestedHostPackage Remove="@(_OneWareNotRequested)"/>
+        <_OneWareUnknownHostPackage Include="@(HostPackageReference)" Exclude="@(OneWareHostPackage)"/>
+        <PackageReference Include="@(_OneWareRequestedHostPackage)"
+                          Private="$(_OneWarePrivate)" ExcludeAssets="$(_OneWareExcludeAssets)"/>
+    </ItemGroup>
+
+    <!-- In package mode OneWare.Essentials brings these targets itself (buildTransitive). -->
+    <Import Project="$(OneWareSourcePath)/src/OneWare.Essentials/buildTransitive/OneWare.Essentials.targets"
+            Condition="'$(_OneWareUseSource)' == 'true'"/>
+
+    <Target Name="CheckOneWareReferences" BeforeTargets="CollectPackageReferences;ResolveProjectReferences;ResolvePackageAssets">
+        <Error Code="OWP001" Condition="'$(_OneWareUseSource)' == 'true' and !Exists('$(OneWareSourcePath)/src/OneWare.Essentials/OneWare.Essentials.csproj')"
+               Text="OneWareSourcePath is '$(OneWareSourcePath)', which is not a OneWare checkout. Fix or remove it in OneWare.local.props."/>
+        <Error Code="OWP002" Condition="'@(_OneWareUnknownHostPackage)' != ''"
+               Text="OneWare Studio does not ship @(_OneWareUnknownHostPackage, ', '). Use PackageReference instead of HostPackageReference."/>
+    </Target>
+
+    <!--
+        Plugins share the assemblies OneWare Studio has loaded. A package that depends on one of them, for example an
+        Avalonia control library, would copy a second one into the plugin.
+    -->
+    <Target Name="RemoveHostPackagesFromPlugin" AfterTargets="ResolvePackageAssets"
+            Condition="'$(HostPackagesPrivate)' != 'true'">
+        <PropertyGroup>
+            <_OneWareHostIds>;@(OneWareHostPackage->ToLowerInvariant());</_OneWareHostIds>
+        </PropertyGroup>
+        <PropertyGroup>
+            <_OneWareHostVersions>|@(OneWareHostPackage->'%(Identity)/%(Version)', '|')|</_OneWareHostVersions>
+        </PropertyGroup>
+        <!-- Assemblies newer than the loaded ones fail to load. Older versions are fine, plugins get the host's one. -->
+        <ItemGroup>
+            <_OneWareResolved Include="@(ResolvedCompileFileDefinitions->'%(NuGetPackageId)')"
+                              PackageVersion="%(ResolvedCompileFileDefinitions.NuGetPackageVersion)"
+                              Condition="'%(ResolvedCompileFileDefinitions.NuGetPackageId)' != '' and $(_OneWareHostIds.Contains(';$([System.String]::Copy('%(ResolvedCompileFileDefinitions.NuGetPackageId)').ToLowerInvariant());'))"/>
+            <_OneWareResolved HostVersion="$([System.Text.RegularExpressions.Regex]::Match('$(_OneWareHostVersions)', '(?i)(?&lt;=\|%(Identity)/)[^|]+'))"/>
+            <_OneWareTooNew Include="@(_OneWareResolved->'%(Identity) %(PackageVersion) (OneWare Studio: %(HostVersion))')"
+                            Condition="'%(_OneWareResolved.HostVersion)' != '' and $([MSBuild]::VersionGreaterThan('%(_OneWareResolved.PackageVersion)', '%(_OneWareResolved.HostVersion)'))"/>
+        </ItemGroup>
+        <RemoveDuplicates Inputs="@(_OneWareTooNew)">
+            <Output TaskParameter="Filtered" ItemName="_OneWareDistinctTooNew"/>
+        </RemoveDuplicates>
+        <Warning Code="OWP005" Condition="'@(_OneWareDistinctTooNew)' != ''"
+                 Text="Newer than the version OneWare Studio ships, the plugin will fail to load: @(_OneWareDistinctTooNew, ', '). Use HostPackageReference or an older version."/>
+        <ItemGroup>
+            <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
+                                   Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != '' and $(_OneWareHostIds.Contains(';$([System.String]::Copy('%(RuntimeCopyLocalItems.NuGetPackageId)').ToLowerInvariant());'))"/>
+            <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+                                  Condition="'%(NativeCopyLocalItems.NuGetPackageId)' != '' and $(_OneWareHostIds.Contains(';$([System.String]::Copy('%(NativeCopyLocalItems.NuGetPackageId)').ToLowerInvariant());'))"/>
+            <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+                                          Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' != '' and $(_OneWareHostIds.Contains(';$([System.String]::Copy('%(RuntimeTargetsCopyLocalItems.NuGetPackageId)').ToLowerInvariant());'))"/>
+            <ResourceCopyLocalItems Remove="@(ResourceCopyLocalItems)"
+                                    Condition="'%(ResourceCopyLocalItems.NuGetPackageId)' != '' and $(_OneWareHostIds.Contains(';$([System.String]::Copy('%(ResourceCopyLocalItems.NuGetPackageId)').ToLowerInvariant());'))"/>
+        </ItemGroup>
+    </Target>
+
+    <!-- Source mode: the host projects reference each other, which would copy their outputs into the plugin. -->
+    <Target Name="RemoveHostProjectsFromPlugin" AfterTargets="ResolveAssemblyReferences"
+            Condition="'$(_OneWareUseSource)' == 'true' and '$(HostPackagesPrivate)' != 'true'">
+        <PropertyGroup>
+            <_OneWareSourceRoot>$([System.IO.Path]::GetFullPath('$(OneWareSourcePath)/src/'))</_OneWareSourceRoot>
+        </PropertyGroup>
+        <ItemGroup>
+            <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                                     Condition="'%(ReferenceCopyLocalPaths.MSBuildSourceProjectFile)' != '' and $([System.String]::Copy('%(ReferenceCopyLocalPaths.MSBuildSourceProjectFile)').StartsWith('$(_OneWareSourceRoot)'))"/>
+        </ItemGroup>
+    </Target>
+
+    <!-- Source mode: skills and other content of host projects. Packages do not contain them either. -->
+    <Target Name="RemoveHostContentFromPlugin" AfterTargets="GetCopyToOutputDirectoryItems"
+            Condition="'$(_OneWareUseSource)' == 'true'">
+        <PropertyGroup>
+            <_OneWareSourceRoot>$([System.IO.Path]::GetFullPath('$(OneWareSourcePath)/src/'))</_OneWareSourceRoot>
+        </PropertyGroup>
+        <ItemGroup>
+            <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
+                                                 Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(_OneWareSourceRoot)'))"/>
+            <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)"
+                                                       Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(_OneWareSourceRoot)'))"/>
+        </ItemGroup>
+    </Target>
+
+    <!-- dotnet run / debugging: start OneWare Studio with this plugin -->
+    <PropertyGroup Condition="'$(_OneWareIsPlugin)' == 'true'">
+        <OneWarePluginId Condition="'$(OneWarePluginId)' == ''">$(AssemblyName)</OneWarePluginId>
+    </PropertyGroup>
+
+    <Target Name="SetOneWareRunArguments" BeforeTargets="ComputeRunArguments" Condition="'$(_OneWareIsPlugin)' == 'true'">
+        <PropertyGroup>
+            <_OneWareModules>$([MSBuild]::EnsureTrailingSlash('$(TargetDir)').TrimEnd('\').TrimEnd('/'))</_OneWareModules>
+            <_OneWareModules Condition="'$(OneWareRunModules)' != ''">$(_OneWareModules);$(OneWareRunModules)</_OneWareModules>
+            <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
+        </PropertyGroup>
+        <PropertyGroup Condition="'$(OneWareStudioPath)' != '' or '$(_OneWareUseSource)' != 'true'">
+            <RunCommand>$(OneWareStudioPath)</RunCommand>
+            <RunCommand Condition="'$(OneWareStudioPath)' == ''">OneWareStudio</RunCommand>
+            <RunArguments>--modules "$(_OneWareModules)" $(OneWareRunArguments)</RunArguments>
+        </PropertyGroup>
+        <PropertyGroup Condition="'$(OneWareStudioPath)' == '' and '$(_OneWareUseSource)' == 'true'">
+            <RunCommand>dotnet</RunCommand>
+            <RunArguments>run --project "$(OneWareSourcePath)/studio/OneWare.Studio.Desktop/OneWare.Studio.Desktop.csproj" -- --modules "$(_OneWareModules)" $(OneWareRunArguments)</RunArguments>
+        </PropertyGroup>
+    </Target>
+
+    <!--
+        dotnet build -c Release -t:PackPlugin [-r <rid>]
+        Writes the release files of the package manager: <id>_<version>_<rid|all>.zip and oneware-plugin.json.
+        compatibility.txt is only for OneWare Studio 1.x. Without it, 1.x versions before 1.0.31 treat a plugin as
+        compatible and replace a working version with one they cannot load.
+    -->
+    <Target Name="PackPlugin" DependsOnTargets="Build" Condition="'$(_OneWareIsPlugin)' == 'true'">
+        <CallTarget Targets="WritePluginReleaseFiles"/>
+    </Target>
+
+    <Target Name="WritePluginReleaseFiles" Condition="'$(_OneWareIsPlugin)' == 'true'">
+        <PropertyGroup>
+            <!-- A folder that was processed after the build, for example by an obfuscator -->
+            <PluginContentDirectory Condition="'$(PluginContentDirectory)' == ''">$(OutDir)</PluginContentDirectory>
+            <PluginPackageDirectory Condition="'$(PluginPackageDirectory)' == ''">$(MSBuildProjectDirectory)/bin/plugin/</PluginPackageDirectory>
+            <PluginPackageDirectory>$([MSBuild]::EnsureTrailingSlash('$(PluginPackageDirectory)'))</PluginPackageDirectory>
+            <PluginTarget Condition="'$(PluginTarget)' == ''">$(RuntimeIdentifier)</PluginTarget>
+            <PluginTarget Condition="'$(PluginTarget)' == ''">all</PluginTarget>
+            <_PluginZip>$(PluginPackageDirectory)$(OneWarePluginId)_$(Version)_$(PluginTarget).zip</_PluginZip>
+        </PropertyGroup>
+        <Error Code="OWP003" Condition="'$(_OneWareUseSource)' == 'true' and '$(AllowSourceRelease)' != 'true'"
+               Text="Release plugins against published OneWare packages: remove OneWareSourcePath, or set AllowSourceRelease=true for a test build."/>
+        <Error Code="OWP004" Condition="!Exists('$(PluginContentDirectory)/oneware-plugin.json')"
+               Text="'$(PluginContentDirectory)' has no oneware-plugin.json."/>
+        <MakeDir Directories="$(PluginPackageDirectory)"/>
+        <ZipDirectory SourceDirectory="$(PluginContentDirectory)" DestinationFile="$(_PluginZip)" Overwrite="true"/>
+        <Copy SourceFiles="$(PluginContentDirectory)/oneware-plugin.json" DestinationFolder="$(PluginPackageDirectory)"/>
+        <WriteLinesToFile File="$(PluginPackageDirectory)compatibility.txt" Lines="OneWare.Essentials : $(OneWareVersion)"
+                          Overwrite="true" Condition="'$(OneWareVersion)' != ''"/>
+        <Message Importance="high" Text="$(OneWarePluginId) -> $(_PluginZip)"/>
+    </Target>
+</Project>

@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging;
 using OneWare.Chat;
 using OneWare.CloudIntegration;
 using OneWare.Copilot;
+using OneWare.Core.Services;
 using OneWare.Core.Data;
 using OneWare.Core.ModuleLogic;
 using OneWare.Core.ViewModels.DockViews;
@@ -79,12 +80,14 @@ public class DesktopStudioApp : StudioApp
     {
         try
         {
-            var plugins = new List<string>();
+            var modulePaths = new List<string>();
+            foreach (var path in PluginAssemblyLoader.ParseModulePaths(
+                         Environment.GetEnvironmentVariable("ONEWARE_MODULES")))
+                if (Directory.Exists(path)) modulePaths.Add(path);
+                else Services.Resolve<ILogger>().Error($"Plugin folder of --modules not found: {path}");
 
-            if (Environment.GetEnvironmentVariable("ONEWARE_MODULES") is { } pluginPath)
-                plugins.Add(pluginPath);
-
-            plugins.AddRange(Directory.GetDirectories(Paths.PluginsDirectory));
+            var plugins = PluginAssemblyLoader.SelectPlugins(modulePaths,
+                Directory.GetDirectories(Paths.PluginsDirectory));
 
             // Loaded together, so plugins that extend another plugin are loaded after it
             Services.Resolve<IPluginService>().AddPlugins(plugins);

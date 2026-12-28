@@ -1,19 +1,15 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+    <!-- Uses OneWare.Plugin.Sdk like a plugin repository in source mode, see src/OneWare.Plugin.Sdk/README.md -->
+    <PropertyGroup>
+        <OneWareSourcePath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</OneWareSourcePath>
+    </PropertyGroup>
+    <Import Project="..\..\src\OneWare.Plugin.Sdk\Sdk\Sdk.props"/>
+    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk"/>
 
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
         <EnableDynamicLoading>true</EnableDynamicLoading>
-        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-        <SelfContained>false</SelfContained>
     </PropertyGroup>
 
-    <ItemGroup>
-        <ProjectReference Include="..\..\src\OneWare.Essentials\OneWare.Essentials.csproj" Private="false" ExcludeAssets="runtime;Native"/>
-    </ItemGroup>
-
-    <!-- Package references get this through OneWare.Essentials' buildTransitive targets -->
-    <Import Project="..\..\src\OneWare.Essentials\buildTransitive\OneWare.Essentials.targets"/>
-
+    <Import Project="..\..\src\OneWare.Plugin.Sdk\Sdk\Sdk.targets"/>
+    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk"/>
 </Project>

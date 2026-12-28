@@ -159,4 +159,5 @@
   </Folder>
   <Project Path="src/OneWare.Core/OneWare.Core.csproj" />
   <Project Path="src/OneWare.Essentials/OneWare.Essentials.csproj" />
+  <Project Path="src/OneWare.Plugin.Sdk/OneWare.Plugin.Sdk.csproj" />
 </Solution>

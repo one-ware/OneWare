@@ -10,6 +10,7 @@ namespace OneWare.Essentials.PackageManager.Compatibility;
 ///     <code>
 /// {
 ///   "manifestVersion": 1,
+///   "id": "MyCompany.MyPlugin",
 ///   "dependencies": {
 ///     "OneWare.Essentials": "2027.1.0.0",
 ///     "OneWare.UniversalFpgaProjectSystem": "2027.1.0.0"
@@ -26,11 +27,19 @@ public sealed class PluginManifest
     /// </summary>
     public const int SupportedManifestVersion = 1;
 
-    public PluginManifest(int manifestVersion, IReadOnlyDictionary<string, Version> dependencies)
+    public PluginManifest(int manifestVersion, IReadOnlyDictionary<string, Version> dependencies, string? id = null)
     {
         ManifestVersion = manifestVersion;
         Dependencies = dependencies;
+        Id = id;
     }
+
+    /// <summary>
+    ///     Package id of the plugin. Build outputs have folder names like <c>net11.0</c>, so a plugin loaded with
+    ///     <c>--modules</c> can only be matched with its installed version through this id.
+    ///     <c>null</c> if the manifest has none, the plugin is then identified by its folder name.
+    /// </summary>
+    public string? Id { get; }
 
     public int ManifestVersion { get; }
 
@@ -80,7 +89,12 @@ public sealed class PluginManifest
                 }
             }
 
-            return new PluginManifest(manifestVersion, dependencies);
+            var id = TryGetProperty(root, "id", out var idElement) && idElement.ValueKind == JsonValueKind.String &&
+                     !string.IsNullOrWhiteSpace(idElement.GetString())
+                ? idElement.GetString()!.Trim()
+                : null;
+
+            return new PluginManifest(manifestVersion, dependencies, id);
         }
         catch (JsonException e)
         {

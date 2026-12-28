@@ -34,6 +34,7 @@ jobs:
       
       # Create the NuGet packages in the folder from the environment variable NuGetDirectory
       - run: dotnet pack ./src/OneWare.Essentials/OneWare.Essentials.csproj --configuration Release --output ${{ env.NuGetDirectory }}
+      - run: dotnet pack ./src/OneWare.Plugin.Sdk/OneWare.Plugin.Sdk.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.Settings/OneWare.Settings.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.ProjectSystem/OneWare.ProjectSystem.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.Output/OneWare.Output.csproj --configuration Release --output ${{ env.NuGetDirectory }}

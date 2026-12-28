@@ -218,4 +218,13 @@ public class PluginDependencyTests
 
         Assert.Equal(expected, dependency.IsSatisfiedBy(version));
     }
+
+    [Theory]
+    [InlineData("""{ "manifestVersion": 1, "id": " My.Plugin " }""", "My.Plugin")]
+    [InlineData("""{ "manifestVersion": 1, "id": "" }""", null)]
+    [InlineData("""{ "manifestVersion": 1 }""", null)]
+    public void Manifest_ReadsOptionalId(string json, string? expected)
+    {
+        Assert.Equal(expected, PluginManifest.Parse(json).Id);
+    }
 }

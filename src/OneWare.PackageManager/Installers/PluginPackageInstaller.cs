@@ -74,6 +74,11 @@ public class PluginPackageInstaller : PackageInstallerBase
             return Task.FromResult(new PackageInstallerResult(PackageStatus.NeedRestart));
         }
 
+        // A development build given with --modules already runs. The installed version is used without --modules.
+        if (_pluginService.InstalledPlugins.Any(x => x.IsCompatible &&
+                                                     string.Equals(x.Id, context.Package.Id, StringComparison.OrdinalIgnoreCase)))
+            return Task.FromResult(new PackageInstallerResult(PackageStatus.Installed));
+
         var plugin = _pluginService.AddPlugin(context.ExtractionPath);
         var warning = plugin != null && !plugin.IsCompatible ? plugin.CompatibilityReport?.Report : null;
 

@@ -79,11 +79,15 @@ examples. The public API surface and extension points are documented in
 
 ## External plugin
 
-- Reference `OneWare.Essentials` (and optionally `OneWare.UniversalFpgaProjectSystem`) as NuGet packages with
-  `Private="false" ExcludeAssets="runtime;Native"` and set `<EnableDynamicLoading>true</EnableDynamicLoading>`.
-- Ship an `oneware-plugin.json` next to the assemblies. `OneWare.Essentials` generates it on build from all
-  `Private="false"` references (buildTransitive targets); in-repo plugins with a `ProjectReference` import
-  `src/OneWare.Essentials/buildTransitive/OneWare.Essentials.targets`. `OneWare.*` and other-plugin assemblies need
+- Plugin repositories use `src/OneWare.Plugin.Sdk` (MSBuild SDK, imported in `Directory.Build.props/.targets`): set
+  `<EnableDynamicLoading>true</EnableDynamicLoading>`, reference OneWare with `<OneWareReference Include="..."/>` and
+  host packages with `<HostPackageReference Include="..."/>`. `OneWareSourcePath` builds against this checkout,
+  `dotnet run` starts Studio with the plugin, `-t:PackPlugin` writes the release files. See "OneWare Plugin SDK" in
+  `docs/PluginDevelopment.md`.
+- After changing a package version of Studio, regenerate the host package list of the SDK:
+  `ONEWARE_UPDATE_HOST_PACKAGES=1 dotnet test tests/OneWare.Studio.Desktop.UnitTests --filter PluginSdkHostPackages`.
+  The same test fails when the list is outdated.
+- The build writes `oneware-plugin.json` next to the assemblies, from all `Private="false"` references. `OneWare.*` and other-plugin assemblies need
   the same major version and an equal or newer version, third-party assemblies only need to be present.
   `PluginReferenceVerifier` additionally rejects plugins whose own code uses APIs the host doesn't have.
 - A plugin that extends another plugin declares `dependencies` in its package manifest version and references the

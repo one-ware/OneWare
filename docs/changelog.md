@@ -13,6 +13,9 @@
 - Extensions now ship an `oneware-plugin.json` manifest instead of `compatibility.txt`. Extensions built for 1.x
   are not loaded and need an update for 2027.1
 - Extensions built for a 2027 release keep working on all later 2027 releases
+- Plugin development: the new `OneWare.Plugin.Sdk` sets up plugin projects, starts OneWare Studio with the plugin on
+  `dotnet run`, creates the release files and can build plugins against an OneWare checkout without NuGet packages
+- `--modules` accepts several plugin folders separated by `;`, and they replace installed plugins with the same id
 - Removed APIs that were marked obsolete in 1.x. See the plugin migration guide in `docs/PluginDevelopment.md`
 - The project explorer shows hidden files such as `.gitignore` dimmed, and a button next to the search box hides
   them. Files of version control systems and the operating system (`.git`, `.DS_Store`, `Thumbs.db`) never show up

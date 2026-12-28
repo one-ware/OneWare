@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="..\..\build\props\Base.props"/>
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <PackageType>MSBuildSdk</PackageType>
+        <Description>MSBuild SDK for OneWare Studio plugins: defaults, host references, manifest, run and packaging</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <EnableDefaultItems>false</EnableDefaultItems>
+        <NoWarn>$(NoWarn);NU5128</NoWarn>
+        <_SdkVersionFile>$(MSBuildThisFileDirectory)obj\Version.props</_SdkVersionFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath=""/>
+        <None Include="Sdk\*.props;Sdk\*.targets" Pack="true" PackagePath="Sdk"/>
+        <None Include="..\OneWare.Essentials\buildTransitive\OneWare.Essentials.targets" Pack="true" PackagePath="Sdk"/>
+    </ItemGroup>
+
+    <!-- The SDK version is the OneWare version plugins compile against, so plugin repositories pin one version. -->
+    <Target Name="WriteSdkVersion" BeforeTargets="_GetPackageFiles">
+        <WriteLinesToFile File="$(_SdkVersionFile)" Overwrite="true"
+                          Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;OneWareVersion Condition=&quot;'%24(OneWareVersion)' == ''&quot;&gt;$(PackageVersion)&lt;/OneWareVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;"/>
+        <ItemGroup>
+            <None Include="$(_SdkVersionFile)" Pack="true" PackagePath="Sdk"/>
+        </ItemGroup>
+    </Target>
+
+</Project>
