@@ -201,7 +201,8 @@ The user picks the window layout in the settings (`General_WindowLayout`). Views
   (`DockControl.compact` in `Dock.axaml`). The status bar shows the path of the open file.
 - `Classic`: menu in the title bar, a separate toolbar row (`ClassicToolBar`) and tool windows as tabs.
 
-The icon strip shows the `Icon` and `Title` of the tool, so every tool view model needs both.
+The icon strip shows the `Icon` and `Title` of the tool, so every tool view model needs both. The strips are 32 px
+wide, with 26 px buttons and 16 px icons like in the title bar.
 
 ### Inputs and lists
 

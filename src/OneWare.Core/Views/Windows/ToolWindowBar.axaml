@@ -4,19 +4,28 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewModels="clr-namespace:OneWare.Core.ViewModels.Windows"
              xmlns:views="clr-namespace:OneWare.Core.Views.Windows"
-             mc:Ignorable="d" d:DesignWidth="40" d:DesignHeight="450"
-             x:Class="OneWare.Core.Views.Windows.ToolWindowBar" Name="Root" Width="40">
+             mc:Ignorable="d" d:DesignWidth="32" d:DesignHeight="450"
+             x:Class="OneWare.Core.Views.Windows.ToolWindowBar" Name="Root">
 
     <UserControl.Styles>
-        <Style Selector="Button.tool-window">
+        <!-- Buttons have the same size as the icons in the title bar -->
+        <Style Selector="views|ToolWindowBar">
             <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
+        </Style>
+        <Style Selector="Button.tool-window">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusLarge}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadius}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <Style Selector="Button.tool-window Image">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+        </Style>
+
         <Style Selector="Button.tool-window.open /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightHighBrush}" />
         </Style>
@@ -44,7 +53,7 @@
                     </ContextMenu>
                 </Button.ContextMenu>
                 <Panel>
-                    <Image Width="18" Height="18" Source="{Binding Tool.Icon, FallbackValue={x:Null}}" />
+                    <Image Source="{Binding Tool.Icon, FallbackValue={x:Null}}" />
                     <!-- Tools of plugins may have no icon -->
                     <TextBlock Classes="semibold" Text="{Binding Initial}" HorizontalAlignment="Center"
                                VerticalAlignment="Center"

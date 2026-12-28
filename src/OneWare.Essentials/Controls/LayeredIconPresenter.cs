@@ -47,7 +47,7 @@ public class LayeredIconPresenter : Control
                 _baseSubscription = model.IconObservable.Subscribe(img =>
                 {
                     _currentBaseIcon = (IImage?)img;
-                    Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+                    Dispatcher.UIThread.Post(InvalidateIcon, DispatcherPriority.Render);
                 });
             }
             else
@@ -59,6 +59,16 @@ public class LayeredIconPresenter : Control
                 .Subscribe(_ => UpdateOverlays());
         }
         
+        InvalidateIcon();
+    }
+
+    /// <summary>
+    /// The size depends on the icon: without one the control is arranged with an empty size, so a new icon
+    /// needs a new layout and not only a redraw.
+    /// </summary>
+    private void InvalidateIcon()
+    {
+        InvalidateMeasure();
         InvalidateVisual();
     }
 

@@ -34,6 +34,7 @@
 - Project files with errors are no longer replaced by an empty project, and creating an FPGA project no longer
   overwrites an existing one
 - The constraint editor no longer switches to another board when the board of the project is missing
+- Fixed icons sometimes missing in the project explorer
 - Fixed a crash at startup when a recent project has a very long name
 - Fixed changes in large files not being marked as unsaved
 - Fixed removed keyboard shortcuts coming back after a restart
