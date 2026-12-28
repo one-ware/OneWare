@@ -2,10 +2,83 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Design.PreviewWith>
-        <Border Padding="0">
+        <Border Padding="20">
             <NotificationCard Content="Testing" />
         </Border>
     </Design.PreviewWith>
+
+    <Styles.Resources>
+        <!-- Replaces the theme of Avalonia including its animations: fades in from the right and out again, then the
+             other notifications close the gap -->
+        <ControlTheme x:Key="{x:Type NotificationCard}" TargetType="NotificationCard">
+            <Setter Property="UseLayoutRounding" Value="True" />
+            <Setter Property="Width" Value="360" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeNormal}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <LayoutTransformControl Name="PART_LayoutTransformControl" UseRenderTransform="True">
+                        <Border Classes="overlay" Margin="8 0 8 8">
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Border>
+                    </LayoutTransformControl>
+                </ControlTemplate>
+            </Setter>
+
+            <Style Selector="^">
+                <Style.Animations>
+                    <Animation Easing="CubicEaseOut" FillMode="Forward" Duration="0:0:0.2">
+                        <KeyFrame Cue="0%">
+                            <Setter Property="Opacity" Value="0" />
+                            <Setter Property="TranslateTransform.X" Value="24" />
+                        </KeyFrame>
+                        <KeyFrame Cue="100%">
+                            <Setter Property="Opacity" Value="1" />
+                            <Setter Property="TranslateTransform.X" Value="0" />
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+
+            <Style Selector="^[IsClosing=true] /template/ LayoutTransformControl#PART_LayoutTransformControl">
+                <Setter Property="RenderTransformOrigin" Value="50%,0%" />
+                <Style.Animations>
+                    <Animation Easing="CubicEaseOut" FillMode="Forward" Duration="0:0:0.3">
+                        <KeyFrame Cue="0%">
+                            <Setter Property="Opacity" Value="1" />
+                            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                        </KeyFrame>
+                        <KeyFrame Cue="60%">
+                            <Setter Property="Opacity" Value="0" />
+                            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                        </KeyFrame>
+                        <KeyFrame Cue="100%">
+                            <Setter Property="Opacity" Value="0" />
+                            <Setter Property="ScaleTransform.ScaleY" Value="0" />
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+
+            <!-- Removes the card once it is hidden -->
+            <Style Selector="^[IsClosing=true]">
+                <Setter Property="IsHitTestVisible" Value="False" />
+                <Style.Animations>
+                    <Animation FillMode="Forward" Duration="0:0:0.3">
+                        <KeyFrame Cue="100%">
+                            <Setter Property="IsClosed" Value="True" />
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <!-- The content reaches the edges, a value in the template would lose against the class -->
+    <Style Selector="NotificationCard /template/ Border.overlay">
+        <Setter Property="Padding" Value="0" />
+    </Style>
 
     <Style Selector="WindowNotificationManager">
         <Setter Property="Template">
@@ -13,38 +86,10 @@
                 <ReversibleStackPanel Name="PART_Items">
                     <ReversibleStackPanel.DataTemplates>
                         <DataTemplate DataType="x:String">
-                            <TextBlock Margin="12"
-                                       Text="{Binding}" />
+                            <TextBlock Margin="12" TextWrapping="Wrap" Text="{Binding}" />
                         </DataTemplate>
                     </ReversibleStackPanel.DataTemplates>
                 </ReversibleStackPanel>
-            </ControlTemplate>
-        </Setter>
-    </Style>
-
-    <Style Selector="NotificationCard">
-        <Setter Property="Background" Value="{DynamicResource NotificationCardBackgroundBrush}" />
-        <Setter Property="UseLayoutRounding" Value="True" />
-        <Setter Property="Width" Value="350" />
-        <Setter Property="FontSize" Value="{DynamicResource FontSizeMedium}" />
-        <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
-        <Setter Property="RenderTransformOrigin" Value="50%,75%" />
-        <Setter Property="Template">
-            <ControlTemplate>
-                <LayoutTransformControl Name="PART_LayoutTransformControl"
-                                        UseRenderTransform="True">
-                    <Border Background="{TemplateBinding Background}" Classes="overlay"
-                            Padding="0" Margin="5 5 5 10">
-                        <Panel>
-                            <!--
-                        <Button Command="{Binding $parent[NotificationCard].Close}" Margin="5" Height="15" Width="15"
-                                HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <PathIcon Data="{StaticResource Icon.Close}" />
-                        </Button>-->
-                            <ContentPresenter Content="{TemplateBinding Content}" />
-                        </Panel>
-                    </Border>
-                </LayoutTransformControl>
             </ControlTemplate>
         </Setter>
     </Style>

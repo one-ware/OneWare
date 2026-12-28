@@ -777,7 +777,8 @@ public class App : Application
             mainWindow.NotificationManager = new WindowNotificationManager(mainWindow)
             {
                 Position = NotificationPosition.TopRight,
-                Margin = new Thickness(0, 55, 5, 0),
+                // Below the top bar and next to the tool window strip
+                Margin = new Thickness(0, 48, 32, 0),
                 BorderThickness = new Thickness(0),
                 MaxItems = 3
             };
