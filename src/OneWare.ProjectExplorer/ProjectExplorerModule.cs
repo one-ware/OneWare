@@ -30,6 +30,14 @@ public class ProjectExplorerModule : OneWareModuleBase
 
     public override void Initialize(IServiceProvider serviceProvider)
     {
+        serviceProvider.Resolve<ISettingsService>().RegisterSetting("General", "Project Explorer",
+            ProjectExplorerViewModel.ShowHiddenFilesKey, new CheckBoxSetting("Show hidden files", true)
+            {
+                HoverDescription =
+                    "Shows files and folders that start with a dot or are marked as hidden. " +
+                    "Version control folders such as .git are never shown."
+            });
+
         if (serviceProvider.Resolve<IProjectExplorerService>() is not ProjectExplorerViewModel vm) return;
 
         var dockService = serviceProvider.Resolve<IMainDockService>();
@@ -37,7 +45,7 @@ public class ProjectExplorerModule : OneWareModuleBase
 
         dockService.RegisterLayoutExtension<IProjectExplorerService>(DockShowLocation.Left);
 
-        windowService.RegisterUiExtension("MainWindow_RoundToolBarExtension", new OneWareUiExtension(_ =>
+        windowService.RegisterUiExtension(UiExtensionPoints.ProjectSelector, new OneWareUiExtension(_ =>
             new ProjectExplorerMainWindowToolBarExtension
             {
                 DataContext = vm
@@ -45,7 +53,7 @@ public class ProjectExplorerModule : OneWareModuleBase
 
         var actionToolBarViewModel = serviceProvider.Resolve<ProjectActionToolBarViewModel>();
 
-        windowService.RegisterUiExtension("MainWindow_RoundToolBarExtension", new OneWareUiExtension(_ =>
+        windowService.RegisterUiExtension(UiExtensionPoints.MainToolBar, new OneWareUiExtension(_ =>
             new ProjectActionToolBarView
             {
                 DataContext = actionToolBarViewModel
@@ -53,13 +61,13 @@ public class ProjectExplorerModule : OneWareModuleBase
 
         RegisterProjectActionMenu(windowService, serviceProvider.Resolve<IProjectActionService>(), vm);
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu", new MenuItemModel("File")
+        windowService.RegisterMenuItem(MenuPaths.Main, new MenuItemModel("File")
         {
             Priority = -10,
             Header = "File"
         });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/Open",
+        windowService.RegisterMenuItem(MenuPaths.FileOpen,
             new MenuItemModel("File")
             {
                 Header = "File",
@@ -68,7 +76,7 @@ public class ProjectExplorerModule : OneWareModuleBase
                 Icon = new IconModel("VsImageLib.NewFileCollection16X")
             });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/New",
+        windowService.RegisterMenuItem(MenuPaths.FileNew,
             new MenuItemModel("File")
             {
                 Header = "File",
@@ -77,7 +85,7 @@ public class ProjectExplorerModule : OneWareModuleBase
                 Icon = new IconModel("VsImageLib.NewFileCollection16X")
             });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("Project Explorer")
             {
                 Header = "Project Explorer",
@@ -90,7 +98,7 @@ public class ProjectExplorerModule : OneWareModuleBase
     private static void RegisterProjectActionMenu(IWindowService windowService, IProjectActionService actionService,
         IProjectExplorerService projectExplorerService)
     {
-        windowService.RegisterMenuItem("MainWindow_MainMenu", new MenuItemModel("Build")
+        windowService.RegisterMenuItem(MenuPaths.Main, new MenuItemModel("Build")
         {
             Header = "Build",
             Priority = 150
@@ -123,6 +131,6 @@ public class ProjectExplorerModule : OneWareModuleBase
         actionService.StateChanged += (_, _) => Dispatcher.UIThread.Post(UpdateEnabled);
         projectExplorerService.WhenValueChanged(x => x.ActiveProject).Subscribe(_ => UpdateEnabled());
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Build", models.Select(x => x.Model).ToArray());
+        windowService.RegisterMenuItem(MenuPaths.Build, models.Select(x => x.Model).ToArray());
     }
 }

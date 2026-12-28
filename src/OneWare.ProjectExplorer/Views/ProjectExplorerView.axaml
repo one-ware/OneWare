@@ -36,9 +36,14 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border Grid.ColumnSpan="2" Padding="4">
+        <DockPanel Margin="4">
+            <ToggleButton DockPanel.Dock="Right" Classes="icon" Margin="4 0 0 0"
+                          IsChecked="{Binding ShowHiddenFiles}" ToolTip.Tip="Show hidden files"
+                          AutomationProperties.Name="Show hidden files">
+                <PathIcon Data="{StaticResource Icon.Eye}" />
+            </ToggleButton>
             <controls:SearchBox SearchText="{Binding SearchString, Mode=TwoWay}" x:Name="SearchBox" />
-        </Border>
+        </DockPanel>
 
         <projectExplorer:TreeDataGridCustom Grid.Row="1" CanUserSortColumns="False"
                                             ShowColumnHeaders="False"
@@ -61,7 +66,8 @@
             </TreeDataGrid.ContextMenu>
             <TreeDataGrid.Resources>
                 <DataTemplate x:Key="ProjectExplorerColumnTemplate" DataType="models:IProjectExplorerNode">
-                    <Grid ColumnDefinitions="20, *" Background="{DynamicResource ThemeControlTransparentBrush}">
+                    <Grid ColumnDefinitions="20, *" Background="{DynamicResource ThemeControlTransparentBrush}"
+                          Classes.hidden-entry="{Binding IsHidden}">
                         <Interaction.Behaviors>
                             <behaviors1:ProjectExplorerProjectEntryModificationBehavior />
                             <behaviors1:ProjectExplorerViewDragBehavior />
@@ -81,6 +87,9 @@
                 </DataTemplate>
             </TreeDataGrid.Resources>
             <TreeDataGrid.Styles>
+                <Style Selector="Grid.hidden-entry">
+                    <Setter Property="Opacity" Value="0.6" />
+                </Style>
                 <Style Selector="TreeDataGridRow" x:DataType="models:IProjectExplorerNode">
                     <Setter Property="Background" Value="{Binding Background}" />
                     <Setter Property="Interaction.Behaviors">

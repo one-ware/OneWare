@@ -149,7 +149,7 @@ public partial class CommandManagerViewModel : FlexibleWindowViewModelBase
 
         foreach (var project in _projectExplorerService.Projects)
         {
-            foreach (var relativePath in project.GetFiles())
+            foreach (var relativePath in project.GetFiles("*", true, project.ShowHiddenFiles))
             {
                 if (token.IsCancellationRequested) return Array.Empty<IApplicationCommand>();
                 
