@@ -1,16 +1,31 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive.Linq;
 using Avalonia.Controls;
+using DynamicData.Binding;
 using OneWare.Core.Models;
+using OneWare.Core.ViewModels.Windows;
 using OneWare.Essentials.Controls;
 
 namespace OneWare.Core.Views.Windows;
 
 public partial class MainSingleView : UserControl
 {
+    private IDisposable? _layoutSubscription;
+
     public MainSingleView()
     {
         InitializeComponent();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        _layoutSubscription?.Dispose();
+        _layoutSubscription = (DataContext as MainWindowViewModel)?.WhenValueChanged(x => x.IsCompactLayout)
+            .Subscribe(compact => TitleBarHost.Content = compact
+                ? new CompactTopBar { DataContext = DataContext }
+                : new ClassicTitleBar { DataContext = DataContext });
     }
 
     public ObservableCollection<VirtualDialogModel> VirtualDialogModels { get; } = new();

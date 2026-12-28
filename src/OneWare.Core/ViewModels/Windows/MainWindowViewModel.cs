@@ -13,6 +13,7 @@ using DynamicData;
 using DynamicData.Binding;
 using OneWare.ApplicationCommands.ViewModels;
 using OneWare.ApplicationCommands.Views;
+using OneWare.Core.Services;
 using OneWare.Core.ViewModels.DockViews;
 using OneWare.Essentials.Commands;
 using OneWare.Essentials.Controls;
@@ -37,6 +38,9 @@ public class MainWindowViewModel : ObservableObject
     private CompositeDisposable _currentEditorSubscriptionDisposable = new();
     private FlexibleWindow? _lastManagerWindow;
 
+    private IReadOnlyList<BreadcrumbItem> _breadcrumbs = [];
+    private bool _isCompactLayout;
+
     private string _title;
 
     public MainWindowViewModel(IPaths paths, IApplicationStateService applicationStateService,
@@ -50,12 +54,14 @@ public class MainWindowViewModel : ObservableObject
         Paths = paths;
         _settingsService = settingsService;
 
-        RoundToolBarExtension = windowService.GetUiExtensions("MainWindow_RoundToolBarExtension");
-        LeftToolBarExtension = windowService.GetUiExtensions("MainWindow_LeftToolBarExtension");
-        RightToolBarExtension = windowService.GetUiExtensions("MainWindow_RightToolBarExtension");
-        BottomRightExtension = windowService.GetUiExtensions("MainWindow_BottomRightExtension");
+        RoundToolBarExtension = windowService.GetUiExtensions(UiExtensionPoints.MainToolBar);
+        LeftToolBarExtension = windowService.GetUiExtensions(UiExtensionPoints.MainToolBarLeft);
+        RightToolBarExtension = windowService.GetUiExtensions(UiExtensionPoints.MainToolBarRight);
+        BottomRightExtension = windowService.GetUiExtensions(UiExtensionPoints.StatusBarRight);
+        ProjectSelectorExtension = windowService.GetUiExtensions(UiExtensionPoints.ProjectSelector);
+        CompactToolBarExtension = windowService.GetUiExtensions(UiExtensionPoints.CompactToolBar);
         
-        MainMenu = windowService.GetMenuItems("MainWindow_MainMenu");
+        MainMenu = windowService.GetMenuItems(MenuPaths.Main);
 
         _title = paths.AppName;
 
@@ -71,9 +77,11 @@ public class MainWindowViewModel : ObservableObject
             {
                 Title = $"{paths.AppName}";
             }
+
+            UpdateBreadcrumbs();
         });
 
-        _windowService.RegisterMenuItem("MainWindow_MainMenu/View", new MenuItemModel("FindAll")
+        _windowService.RegisterMenuItem(MenuPaths.View, new MenuItemModel("FindAll")
         {
             Header = "Find All",
             Command = new RelayCommand(() => OpenManager(GetMainView(), "All")),
@@ -94,6 +102,25 @@ public class MainWindowViewModel : ObservableObject
             Command = new RelayCommand(() => OpenManager(GetMainView(), "Symbols")),
             InputGesture = new KeyGesture(Key.O, PlatformHelper.ControlKey | KeyModifiers.Shift)
         });
+
+        _windowService.RegisterMenuItem(MenuPaths.Code, new MenuItemModel("Undo")
+        {
+            Header = "Undo",
+            Priority = -20,
+            Icon = new IconModel("VsImageLib.Undo16X"),
+            Command = new RelayCommand(() => MainDockService.CurrentDocument?.Undo?.Execute(null),
+                () => MainDockService.CurrentDocument?.Undo != null)
+        }, new MenuItemModel("Redo")
+        {
+            Header = "Redo",
+            Priority = -19,
+            Icon = new IconModel("VsImageLib.Redo16X"),
+            Command = new RelayCommand(() => MainDockService.CurrentDocument?.Redo?.Execute(null),
+                () => MainDockService.CurrentDocument?.Redo != null)
+        });
+
+        settingsService.GetSettingObservable<string>(ThemeManager.LayoutKey)
+            .Subscribe(x => IsCompactLayout = x != ThemeManager.ClassicLayout);
 
         MainMenu.WatchTreeChanges(AddMenuItem, (r, p) => RemoveMenuItem(r));
 
@@ -141,6 +168,30 @@ public class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    ///     True for the compact window layout, false for the classic one with separate menu and toolbar rows.
+    /// </summary>
+    public bool IsCompactLayout
+    {
+        get => _isCompactLayout;
+        private set
+        {
+            if (MainDockService is MainDockService dockService) dockService.CanCollapseToolWindows = value;
+            SetProperty(ref _isCompactLayout, value);
+        }
+    }
+
+    /// <summary>
+    ///     Location of the current document, starting with its project.
+    /// </summary>
+    public IReadOnlyList<BreadcrumbItem> Breadcrumbs
+    {
+        get => _breadcrumbs;
+        private set => SetProperty(ref _breadcrumbs, value);
+    }
+
+    public ObservableCollection<OneWareUiExtension> ProjectSelectorExtension { get; }
+    public ObservableCollection<OneWareUiExtension> CompactToolBarExtension { get; }
     public ObservableCollection<OneWareUiExtension> RoundToolBarExtension { get; }
     public ObservableCollection<OneWareUiExtension> LeftToolBarExtension { get; }
     
@@ -167,6 +218,20 @@ public class MainWindowViewModel : ObservableObject
         if (Application.Current!.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime icv)
             return icv.MainWindow ?? throw new NullReferenceException(nameof(icv.MainWindow));
         throw new Exception("MainView/MainWindow not found");
+    }
+
+    private void UpdateBreadcrumbs()
+    {
+        if (MainDockService.CurrentDocument is not { } document)
+        {
+            Breadcrumbs = [];
+            return;
+        }
+
+        // Resolved late, the project explorer depends on services that are created after this view model
+        var projects = ContainerLocator.Container.Resolve<IProjectExplorerService>()?.Projects;
+        Breadcrumbs = BreadcrumbItem.Create(document.FullPath,
+            projects?.Select(x => x.RootFolderPath) ?? []);
     }
 
     private void OpenManager(ILogical logical, string startTab)

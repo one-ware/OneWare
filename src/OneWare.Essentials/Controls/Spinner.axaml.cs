@@ -46,7 +46,7 @@ public partial class Spinner : UserControl
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
-        CustomIcon ??= this.FindResource(Application.Current?.RequestedThemeVariant, "Spinner") as DrawingImage;
+        CustomIcon ??= this.FindResource(Application.Current?.ActualThemeVariant, "Spinner") as DrawingImage;
     }
 
 

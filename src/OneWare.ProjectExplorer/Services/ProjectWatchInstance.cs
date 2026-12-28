@@ -271,8 +271,6 @@ public class ProjectWatchInstance : IDisposable
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                _mainDockService.OpenFiles.Remove(openTab.Key);
-                _mainDockService.OpenFiles[newPath] = openTab.Value;
                 openTab.Value.FullPath = newPath;
                 openTab.Value.InitializeContent();
             });

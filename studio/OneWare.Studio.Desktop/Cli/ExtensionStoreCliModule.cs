@@ -441,7 +441,7 @@ internal sealed class CliPluginPackageInstaller(IHttpService httpService, IPaths
             try
             {
                 foreach (var file in Directory.GetFiles(pluginPath, "*.dll", SearchOption.AllDirectories))
-                    if (PluginAssemblyLoader.ShouldProbePluginAssembly(pluginPath, file) &&
+                    if (PluginAssemblyFiles.IsForCurrentPlatform(pluginPath, file) &&
                         PluginAssemblyLoader.TryGetManagedAssemblyName(file, out var name) &&
                         name is { Name: { } assemblyName, Version: { } assemblyVersion })
                         assemblies.TryAdd(assemblyName, assemblyVersion);

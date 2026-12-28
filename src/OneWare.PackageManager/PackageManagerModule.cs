@@ -266,7 +266,7 @@ public class PackageManagerModule : OneWareModuleBase
 
         var windowService = serviceProvider.Resolve<IWindowService>();
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Extras", new MenuItemModel("Extensions")
+        windowService.RegisterMenuItem(MenuPaths.Extras, new MenuItemModel("Extensions")
         {
             Header = "Extensions",
             Command = new RelayCommand(() => windowService.Show(new PackageManagerView
@@ -305,7 +305,7 @@ public class PackageManagerModule : OneWareModuleBase
         var configProfileService = serviceProvider.Resolve<IConfigurationProfileService>();
         var logger = serviceProvider.Resolve<ILogger>();
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Extras", new MenuItemModel("ExportConfiguration")
+        windowService.RegisterMenuItem(MenuPaths.Extras, new MenuItemModel("ExportConfiguration")
         {
             Header = "Export Configuration...",
             Command = new AsyncRelayCommand(async () =>
@@ -331,7 +331,7 @@ public class PackageManagerModule : OneWareModuleBase
             Priority = 101,
         });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Extras", new MenuItemModel("ImportConfiguration")
+        windowService.RegisterMenuItem(MenuPaths.Extras, new MenuItemModel("ImportConfiguration")
         {
             Header = "Import Configuration...",
             Command = new AsyncRelayCommand(async () =>

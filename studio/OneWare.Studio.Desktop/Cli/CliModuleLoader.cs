@@ -183,7 +183,7 @@ internal sealed class CliModuleLoader(CliHostBuilderContext cliHostBuilder)
     {
         return LoadCliModulesFromFiles(
             Directory.GetFiles(path, "*.dll", SearchOption.AllDirectories)
-                .Where(file => PluginAssemblyLoader.ShouldProbePluginAssembly(path, file)),
+                .Where(file => PluginAssemblyFiles.IsForCurrentPlatform(path, file)),
             path);
     }
 

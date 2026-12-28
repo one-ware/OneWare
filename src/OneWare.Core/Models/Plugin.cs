@@ -1,4 +1,5 @@
 using OneWare.Essentials.Models;
+using OneWare.Essentials.PackageManager.Compatibility;
 
 namespace OneWare.Core.Models;
 
@@ -14,7 +15,7 @@ public class Plugin : IPlugin
 
     public string Path { get; }
 
-    public bool IsCompatible { get; set; }
+    public bool IsCompatible => CompatibilityReport?.IsCompatible ?? false;
 
-    public string? CompatibilityReport { get; set; }
+    public CompatibilityReport? CompatibilityReport { get; set; }
 }

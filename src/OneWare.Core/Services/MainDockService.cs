@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Reactive.Disposables;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -45,6 +46,9 @@ public class MainDockService : Factory, IMainDockService
     private readonly HashSet<string> _knownLayoutExtensions = new();
 
     private IDisposable? _lastSub;
+    private IDisposable? _toolWindowSub;
+    private bool _toolWindowsChangedPending;
+    private bool _canCollapseToolWindows;
 
     public MainDockService(ICompositeServiceProvider serviceProvider, IPaths paths, IWindowService windowService,
         IApplicationStateService applicationStateService,
@@ -59,7 +63,18 @@ public class MainDockService : Factory, IMainDockService
 
         _documentViewRegistrations.Add("*", typeof(EditViewModel));
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View",
+        DockableAdded += (_, _) => RaiseToolWindowsChanged();
+        DockableRemoved += (_, _) => RaiseToolWindowsChanged();
+        DockableMoved += (_, _) => RaiseToolWindowsChanged();
+        DockableSwapped += (_, _) => RaiseToolWindowsChanged();
+        DockableClosed += (_, _) => RaiseToolWindowsChanged();
+        DockablePinned += (_, _) => RaiseToolWindowsChanged();
+        DockableUnpinned += (_, _) => RaiseToolWindowsChanged();
+        DockableInit += (_, _) => RaiseToolWindowsChanged();
+        ActiveDockableChanged += (_, _) => RaiseToolWindowsChanged();
+        FocusedDockableChanged += (_, _) => RaiseToolWindowsChanged();
+
+        windowService.RegisterMenuItem(MenuPaths.View,
             new MenuItemModel("ResetLayout")
             {
                 Header = "Reset Layout",
@@ -90,7 +105,9 @@ public class MainDockService : Factory, IMainDockService
         });
     }
 
-    public Dictionary<string, IExtendedDocument> OpenFiles { get; } = new();
+    private readonly Dictionary<string, IExtendedDocument> _openFiles = new();
+
+    public IReadOnlyDictionary<string, IExtendedDocument> OpenFiles => _openFiles;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public RootDock? Layout
@@ -101,6 +118,16 @@ public class MainDockService : Factory, IMainDockService
             if (value == field) return;
             field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Layout)));
+
+            _toolWindowSub?.Dispose();
+            // PinnedDock changes when a pinned tool is opened or closed
+            if (field is INotifyPropertyChanged layout)
+            {
+                layout.PropertyChanged += OnLayoutPropertyChanged;
+                _toolWindowSub = Disposable.Create(() => layout.PropertyChanged -= OnLayoutPropertyChanged);
+            }
+
+            RaiseToolWindowsChanged();
 
             _lastSub?.Dispose();
             _lastSub = field?.WhenValueChanged(c => c.FocusedDockable).Subscribe(y =>
@@ -301,7 +328,7 @@ public class MainDockService : Factory, IMainDockService
         {
             var vm = OpenFiles[fileKey];
             if (vm.IsDirty && !await vm.TryCloseAsync()) return false;
-            OpenFiles.Remove(fileKey);
+            _openFiles.Remove(fileKey);
             CloseDockable(vm);
             _fileWatchService.UnregisterSingleFile(fullPath);
         }
@@ -309,8 +336,14 @@ public class MainDockService : Factory, IMainDockService
         return true;
     }
 
+    public void RegisterOpenFile(string fullPath, IExtendedDocument document)
+    {
+        _openFiles.TryAdd(fullPath.ToPathKey(), document);
+    }
+
     public void UnregisterOpenFile(string fullPath)
     {
+        _openFiles.Remove(fullPath.ToPathKey());
         _fileWatchService.UnregisterSingleFile(fullPath);
     }
 
@@ -444,7 +477,7 @@ public class MainDockService : Factory, IMainDockService
 
     public override void InitLayout(IDockable layout)
     {
-        OpenFiles.Clear();
+        _openFiles.Clear();
 
         ContextLocator = new Dictionary<string, Func<object?>>();
         HostWindowLocator = new Dictionary<string, Func<IHostWindow?>>
@@ -474,6 +507,7 @@ public class MainDockService : Factory, IMainDockService
         //Check if dockable already exists
         if (SearchView(dockable) is { } result)
         {
+            if (result.Owner is IToolDock toolDock) SetToolDockCollapsed(toolDock, false);
             SetActiveDockable(result);
             // Only floating dock windows are raised here. Activating the main window would
             // steal focus from whatever the user is doing whenever a dockable is shown
@@ -764,6 +798,101 @@ public class MainDockService : Factory, IMainDockService
     #endregion
 
 
+    #region ToolWindows
+
+    /// <summary>
+    ///     Raised on the UI thread after tool windows were added, removed, opened or closed.
+    /// </summary>
+    public event Action? ToolWindowsChanged;
+
+    /// <summary>
+    ///     True if tool docks can be collapsed. Requires a <see cref="ToolWindowBar" /> to open them again, so
+    ///     turning it off opens all of them.
+    /// </summary>
+    public bool CanCollapseToolWindows
+    {
+        get => _canCollapseToolWindows;
+        set
+        {
+            if (_canCollapseToolWindows == value) return;
+            _canCollapseToolWindows = value;
+
+            if (value) return;
+            foreach (var dock in ToolWindows.GetToolDocks(Layout).ToArray()) SetToolDockCollapsed(dock, false);
+        }
+    }
+
+    /// <summary>
+    ///     Opens a tool, or closes its dock if the tool is already visible.
+    /// </summary>
+    public void ToggleToolWindow(IDockable tool)
+    {
+        if (IsDockablePinned(tool))
+        {
+            TogglePreviewPinnedDockable(tool);
+            if (Layout?.PinnedDock is { } pinnedDock) SetFocusedDockable(pinnedDock, tool);
+        }
+        else if (CanCollapseToolWindows && tool.Owner is IToolDock { IsEmpty: false } dock && dock.ActiveDockable == tool)
+        {
+            SetToolDockCollapsed(dock, true);
+        }
+        else
+        {
+            Show(tool);
+            if (tool.Owner is IDock owner) SetFocusedDockable(owner, tool);
+        }
+
+        RaiseToolWindowsChanged();
+    }
+
+    /// <summary>
+    ///     Moves a tool of the main window to another side.
+    /// </summary>
+    public void MoveToolWindow(IDockable tool, DockShowLocation location)
+    {
+        if (IsDockablePinned(tool)) PinDockable(tool);
+        if (tool.Owner is not IDock source || FindOrCreateToolDock(location) is not { } target) return;
+
+        if (source != target) MoveDockable(source, target, tool, null);
+        SetToolDockCollapsed(target, false);
+        SetActiveDockable(tool);
+        RaiseToolWindowsChanged();
+    }
+
+    public void FloatToolWindow(IDockable tool)
+    {
+        if (IsDockablePinned(tool)) PinDockable(tool);
+        FloatDockable(tool);
+        RaiseToolWindowsChanged();
+    }
+
+    private void SetToolDockCollapsed(IToolDock dock, bool collapsed)
+    {
+        if (ToolWindows.IsCollapsed(dock) == collapsed) return;
+        ToolWindows.SetCollapsed(dock, collapsed);
+        RaiseToolWindowsChanged();
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IRootDock.PinnedDock)) RaiseToolWindowsChanged();
+    }
+
+    // Dock raises many events for a single user action, so listeners are only notified once it is done
+    private void RaiseToolWindowsChanged()
+    {
+        if (_toolWindowsChangedPending) return;
+        _toolWindowsChangedPending = true;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _toolWindowsChangedPending = false;
+            ToolWindowsChanged?.Invoke();
+        });
+    }
+
+    #endregion
+
     #region LayoutLoading
 
     public void LoadLayout(string name, bool reset = false)
@@ -794,7 +923,7 @@ public class MainDockService : Factory, IMainDockService
             {
                 _ => DefaultLayout.GetDefaultLayout(this)
             };
-            OpenFiles.Clear();
+            _openFiles.Clear();
             Show(_welcomeScreenViewModel, DockShowLocation.Document);
         }
 
@@ -812,9 +941,15 @@ public class MainDockService : Factory, IMainDockService
         RemoveInvalidDockables(layout);
         var misplacedRightTools = DetachMisplacedRightToolDock(layout);
 
+        // InitLayout resets the flag that marks collapsed docks
+        var collapsedToolDocks = CanCollapseToolWindows
+            ? ToolWindows.GetToolDocks(layout).Where(ToolWindows.IsCollapsed).ToArray()
+            : [];
+
         try
         {
             InitLayout(layout);
+            foreach (var dock in collapsedToolDocks) ToolWindows.SetCollapsed(dock, true);
         }
         catch (Exception e)
         {
@@ -824,7 +959,7 @@ public class MainDockService : Factory, IMainDockService
             // The saved layout is corrupted beyond repair, fall back to default.
             layout = DefaultLayout.GetDefaultLayout(this);
             layout.Id = name;
-            OpenFiles.Clear();
+            _openFiles.Clear();
             Show(_welcomeScreenViewModel, DockShowLocation.Document);
             InitLayout(layout);
             Layout = layout;

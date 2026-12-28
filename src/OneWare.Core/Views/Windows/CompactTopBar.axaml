@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:windows="clr-namespace:OneWare.Core.ViewModels.Windows"
+             xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:views="clr-namespace:OneWare.Core.Views.Windows"
+             xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="40"
+             x:Class="OneWare.Core.Views.Windows.CompactTopBar" x:DataType="windows:MainWindowViewModel">
+
+    <!-- Title bar, menu and toolbar in one row, compact layout only. The parts are docked in order of importance:
+         when the window gets narrow, the project and branch selection are clipped first, then the run buttons. -->
+    <UserControl.Styles>
+        <Style Selector="ComboBox.project-selector">
+            <Setter Property="MinWidth" Value="110" />
+            <Setter Property="MaxWidth" Value="240" />
+        </Style>
+        <!-- Toolbars start with a separator that is meant for the space after the project selection -->
+        <Style Selector="StackPanel#RunArea :is(UserControl) > StackPanel.toolbar > Separator:nth-child(1)">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel Height="40">
+        <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0 0 6 0" IsHitTestVisible="False"
+               Source="{Binding Paths.AppIconPath, Converter={x:Static converters:SharedConverters.PathToBitmapConverter}}" />
+
+        <Menu DockPanel.Dock="Left" Name="MainMenu" Classes="BindMainMenu" Height="30" VerticalAlignment="Center">
+            <MenuItem ItemsSource="{Binding MainMenu}" ToolTip.Tip="Main menu" AutomationProperties.Name="Main menu">
+                <MenuItem.Header>
+                    <PathIcon Data="{StaticResource Icon.Menu}" />
+                </MenuItem.Header>
+            </MenuItem>
+        </Menu>
+
+        <views:MainToolBarButtons DockPanel.Dock="Right" VerticalAlignment="Center" />
+
+        <StackPanel DockPanel.Dock="Right" Name="RunArea" Classes="toolbar" Margin="8 0 12 0" VerticalAlignment="Center"
+                    ClipToBounds="True">
+            <controls:UiExtensionCollection Extensions="{Binding RoundToolBarExtension}" />
+            <Button Classes="icon" ToolTip.Tip="Stop"
+                    IsVisible="{Binding ApplicationStateService.ActiveProcess.Terminate, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    Command="{Binding ApplicationStateService.TerminateActiveDialogAsync}">
+                <PathIcon Classes="error" Data="{StaticResource Icon.Stop}" />
+            </Button>
+        </StackPanel>
+
+        <Panel ClipToBounds="True">
+            <StackPanel Classes="toolbar" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <controls:UiExtensionCollection Extensions="{Binding ProjectSelectorExtension}" />
+                <controls:UiExtensionCollection Extensions="{Binding CompactToolBarExtension}" />
+                <controls:UiExtensionCollection Extensions="{Binding LeftToolBarExtension}" />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+</UserControl>

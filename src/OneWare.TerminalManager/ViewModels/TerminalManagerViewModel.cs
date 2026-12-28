@@ -79,7 +79,7 @@ public class TerminalManagerViewModel : ExtendedTool, ITerminalManagerService
     // platform, so the result applies to every terminal and spares later commands the probe.
     private volatile bool _shellIntegrationUnavailable;
 
-    public TerminalManagerViewModel(ISettingsService settingsService, IMainDockService mainDockService,
+    public TerminalManagerViewModel(IThemeService themeService, IMainDockService mainDockService,
         IProjectExplorerService projectExplorerService, IPaths paths) : base(IconKey)
     {
         _projectExplorerService = projectExplorerService;
@@ -89,7 +89,7 @@ public class TerminalManagerViewModel : ExtendedTool, ITerminalManagerService
         Title = "Terminal";
         Id = "Terminal";
 
-        settingsService.GetSettingObservable<string>("General_SelectedTheme").Skip(1)
+        themeService.ActualThemeChanges.Skip(1)
             .Throttle(TimeSpan.FromMilliseconds(5))
             .Subscribe(x => Dispatcher.UIThread.Post(() =>
             {

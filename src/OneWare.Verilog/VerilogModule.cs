@@ -124,7 +124,7 @@ public class VerilogModule : OneWareModuleBase
 
         dockService.RegisterLayoutExtension<VerilogOutlineViewModel>(DockShowLocation.Right);
         dockService.RegisterLayoutExtension<VerilogRtlTreeViewModel>(DockShowLocation.Right);
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("VerilogOutline")
             {
                 Header = "Verilog Outline",

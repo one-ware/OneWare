@@ -32,23 +32,6 @@
 
     <windows:MainDock />
 
-    <sdkControls:AdvancedWindow.TitleBarContent>
-        <StackPanel Orientation="Horizontal" Spacing="5">
-            <Image IsHitTestVisible="False"
-                   Source="{Binding Paths.AppIconPath, Converter={x:Static converters:SharedConverters.PathToBitmapConverter}}"
-                   Height="20" Width="20"
-                   IsVisible="{Binding $parent[Window].IsExtendedIntoWindowDecorations}" />
-
-            <Menu Height="30" Name="MainMenu" Classes="BindMainMenu" ItemsSource="{Binding MainMenu}">
-                <Menu.Styles>
-                    <Style Selector="Menu > MenuItem AccessText">
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                    </Style>
-                </Menu.Styles>
-            </Menu>
-        </StackPanel>
-    </sdkControls:AdvancedWindow.TitleBarContent>
-
     <sdkControls:AdvancedWindow.BottomContent>
         <Border Name="BottomStatusRow" Padding="2"
                 CornerRadius="{x:Static helpers:PlatformHelper.WindowsCornerRadiusBottom}"
@@ -58,7 +41,10 @@
                 <sdkControls:Spinner CustomIcon="{DynamicResource SpinnerWhite}" Height="15" Margin="3, 0, 0, 0"
                                      IsVisible="{Binding ApplicationStateService.ActiveProcess.State, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static enums:AppState.Loading}}" />
 
-                <TextBlock VerticalAlignment="Center" Margin="5, 0, 3, 0"
+                <windows:BreadcrumbBar Margin="8 0 12 0" VerticalAlignment="Center"
+                                       IsVisible="{Binding IsCompactLayout}" />
+
+                <TextBlock VerticalAlignment="Center" Margin="5, 0, 3, 0" IsVisible="{Binding !IsCompactLayout}"
                            Text="{Binding ApplicationStateService.ActiveProcess.StatusMessage}" />
 
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="20"
@@ -70,6 +56,9 @@
                         </Style>
                     </StackPanel.Styles>
                     
+                    <TextBlock Text="{Binding ApplicationStateService.ActiveProcess.StatusMessage}"
+                               IsVisible="{Binding IsCompactLayout}" />
+
                     <sdkControls:UiExtensionCollection Extensions="{Binding BottomRightExtension}" />
 
                     <Menu Classes="BindMenu">

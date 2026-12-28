@@ -169,7 +169,7 @@ public class DesktopStudioApp : StudioApp
         Services.Resolve<ISettingsService>().Register(AiReleaseWindowViewModel.ShowReleaseNotificationKey, true);
         Services.Resolve<ISettingsService>().Register(OneAiPromotionViewModel.ShowPromotionKey, true);
 
-        Services.Resolve<IWindowService>().RegisterUiExtension(WelcomeScreenViewModel.HeaderExtensionKey,
+        Services.Resolve<IWindowService>().RegisterUiExtension(UiExtensionPoints.WelcomeHeader,
             new OneWareUiExtension(_ => new OneAiPromotionView
             {
                 DataContext = Services.Resolve<OneAiPromotionViewModel>()

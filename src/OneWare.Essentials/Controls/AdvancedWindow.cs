@@ -25,6 +25,9 @@ public class AdvancedWindow : Window
         AvaloniaProperty.Register<AdvancedWindow, HorizontalAlignment>(nameof(HorizontalAlignmentTitle),
             HorizontalAlignment.Left);
 
+    public static readonly StyledProperty<double> TitleBarHeightProperty =
+        AvaloniaProperty.Register<AdvancedWindow, double>(nameof(TitleBarHeight), 30);
+
     public AdvancedWindow()
     {
 
@@ -75,13 +78,28 @@ public class AdvancedWindow : Window
         set => SetValue(HorizontalAlignmentTitleProperty, value);
     }
 
+    /// <summary>
+    ///     Height of the title bar and the caption buttons.
+    /// </summary>
+    public double TitleBarHeight
+    {
+        get => GetValue(TitleBarHeightProperty);
+        set => SetValue(TitleBarHeightProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty)
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                ExtendClientAreaTitleBarHeightHint =
-                    WindowState is WindowState.Maximized or WindowState.FullScreen ? 37 : 30;
+        if (change.Property == TitleBarHeightProperty ||
+            (change.Property == WindowStateProperty && RuntimeInformation.IsOSPlatform(OSPlatform.Windows)))
+        {
+            // Maximized windows extend 7px beyond the screen edge on Windows
+            var offScreen = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) &&
+                            WindowState is WindowState.Maximized or WindowState.FullScreen
+                ? 7
+                : 0;
+            ExtendClientAreaTitleBarHeightHint = TitleBarHeight + offScreen;
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

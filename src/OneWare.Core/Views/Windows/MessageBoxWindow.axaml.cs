@@ -123,7 +123,7 @@ public partial class MessageBoxWindow : FlexibleWindow
             Icon = new WindowIcon(icon);
 
         if (Application.Current is not null)
-            CustomIcon = (IImage?)Application.Current.FindResource(Application.Current.RequestedThemeVariant,
+            CustomIcon = (IImage?)Application.Current.FindResource(Application.Current.ActualThemeVariant,
                 resourceKey);
     }
 

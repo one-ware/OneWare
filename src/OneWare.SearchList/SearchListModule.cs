@@ -23,7 +23,7 @@ public class SearchListModule : OneWareModuleBase
         var windowService = serviceProvider.Resolve<IWindowService>();
         var dockService = serviceProvider.Resolve<IMainDockService>();
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("Find")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("Find")
         {
             Header = "Find",
             Command = new RelayCommand(() =>
@@ -36,7 +36,7 @@ public class SearchListModule : OneWareModuleBase
             InputGesture = new KeyGesture(Key.F, KeyModifiers.Shift | PlatformHelper.ControlKey)
         });
         
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("Find and Replace")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("Find and Replace")
         {
             Header = "Find and Replace",
             Command = new RelayCommand(() =>

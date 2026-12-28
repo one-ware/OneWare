@@ -72,6 +72,18 @@ Non-color tokens:
 
 Legacy keys such as `GreenAccent` are kept as aliases.
 
+### Theme and accent
+
+The user picks `Dark`, `Light` or `System`, and an accent color (`General_AccentColor`), in the settings.
+`ThemeAccentBrush` and everything derived from it follow the accent at runtime, so never assume that it is blue.
+
+In C#, use `IThemeService.ActualTheme` / `ActualThemeChanges`, or `ActualThemeVariant` on a control. Don't read
+`Application.RequestedThemeVariant` or the theme setting, because with `System` neither says which theme is shown:
+
+```csharp
+Application.Current!.TryGetResource("ErrorBrush", Application.Current.ActualThemeVariant, out var brush);
+```
+
 Fonts: the UI uses the platform font (`$Default`, also available as `ContentControlThemeFontFamily`): Segoe UI on
 Windows, SF Pro on macOS, and the bundled Inter on Linux and in the browser (set up by `AppBuilder.WithOneWareFonts()`).
 Don't set a UI `FontFamily` inline. Monospace text uses `{DynamicResource EditorFont}` (or the `mono` class), which follows
@@ -179,6 +191,17 @@ cards. Tool headers have a 25 px surface plus a neutral 1 px separator towards t
 (`Border.dock-card-header-outline`) use the accent color.
 Document tabs sit above the card on the background; the accent separator forms the card's top edge. Tool and document views therefore need no outer
 border or corner radius of their own, and should not add margins to keep content away from the card edge.
+
+### Window layouts
+
+The user picks the window layout in the settings (`General_WindowLayout`). Views have to work in both:
+
+- `Compact` (default): one 40 px bar (`CompactTopBar`) holds the menu button, project, branch and run buttons. Tool
+  windows are opened and closed from the icon strips at the window edges (`ToolWindowBar`), so their docks have no tabs
+  (`DockControl.compact` in `Dock.axaml`). The status bar shows the path of the open file.
+- `Classic`: menu in the title bar, a separate toolbar row (`ClassicToolBar`) and tool windows as tabs.
+
+The icon strip shows the `Icon` and `Title` of the tool, so every tool view model needs both.
 
 ### Inputs and lists
 

@@ -127,6 +127,21 @@ is loaded or installed:
 - **Third-party assemblies** (Avalonia, Jint, ONNX Runtime, ...) only need to be present. Their version is not checked.
 - A plugin without a valid `oneware-plugin.json` (for example one with the old `compatibility.txt`) is not loaded.
 
+Version numbers only say what *should* work. When the plugin files are on disk, `PluginReferenceVerifier` also looks up
+every type, method and field the plugin uses in the assemblies OneWare provides. It only reads metadata and never runs
+plugin code:
+
+- **Missing API used by the plugin's own assemblies** (those that reference `OneWare.*`): the plugin is not loaded.
+  Without this check it would fail later with a `MissingMethodException` or `TypeLoadException`.
+- **Missing API used by a third-party library shipped with the plugin**: reported as a warning only, because the code
+  path may never run.
+
+The result is a `CompatibilityReport` (`IPlugin.CompatibilityReport`, null until the plugin was checked). It has typed
+`Issues`, a one-line `Summary` and a Markdown version that lists the missing APIs.
+
+The check does not detect a member that was *added* to an OneWare interface your plugin implements. Rebuild against the
+newest `OneWare.Essentials` to find those.
+
 ### Migrating from compatibility.txt (OneWare Studio 2027.1)
 
 1. Target `net11.0` and reference `OneWare.Essentials` `2027.1.0` or newer.
@@ -159,6 +174,9 @@ is loaded or installed:
   - Use CommunityToolkit.Mvvm (`ObservableObject`, `RelayCommand`) instead of `ReactiveObject` / `ReactiveCommand`.
 - **OpenCvSharp5**: `OpenCvSharp4` is replaced by `OpenCvSharp5` 5.1 with the official runtimes. Update your
   package references.
+- **Project folders**: `IProjectFolder.GetFolder` returns `null` when the folder does not exist.
+- **Text files**: use `OneWare.Essentials.Helpers.TextFile` to change files of the user. It keeps their encoding,
+  `File.ReadAllText` / `WriteAllText` do not.
 - **Removed obsolete APIs**:
 
   | Removed | Replacement |
@@ -174,6 +192,11 @@ is loaded or installed:
   | `CommandOnEnterBehavior` | `CommandOnKeyPressedBehavior` |
   | `ConstraintFileHelper.Convert` | `ConvertPcfToCcf` |
   | `YosysService.CreateNetListJsonAsync` | `CreateJsonNetListAsync` |
+  | `IMainDockService.OpenFiles` as a mutable `Dictionary` | read-only; use `RegisterOpenFile` / `UnregisterOpenFile` |
+  | `IPluginService.InstalledPlugins` as a mutable list | `IReadOnlyList<IPlugin>`; use `AddPlugin` / `RemovePlugin` |
+  | `IPlugin.CompatibilityReport` as `string` | `CompatibilityReport` object (`Summary`, `Issues`) |
+  | `ThemeManager(ISettingsService, IPaths)` | `ThemeManager(ISettingsService)` |
+  | Reading `Application.RequestedThemeVariant` | `IThemeService.ActualTheme` (the theme can now be "System") |
   | Legacy cloud DTOs (`UserPlanDto`, `UserBalanceDto`, `CurrentBalance`, ...) | current cloud account API |
 
 - **Tests**: test projects that use `Avalonia.Headless.XUnit` need xUnit v3 (`xunit.v3`) and are executables.
@@ -289,9 +312,12 @@ integration points.
   including `Root`, `TopFolder`, `RelativePath`, and `FullPath`.
 - `IProjectFile` / `IProjectFolder` (src/OneWare.Essentials/Models/IProjectFile.cs,
   src/OneWare.Essentials/Models/IProjectFolder.cs): file or folder entry operations
-  like `AddFile`, `GetEntry`, `GetFiles`, and `GetDirectories`.
+  like `AddFile`, `GetEntry`, `GetFiles`, and `GetDirectories`. `GetFiles` skips hidden files (names starting with a
+  dot, or files hidden by the operating system) unless `includeHidden` is set. `RefreshAsync` updates a folder
+  after files changed on disk.
 - `IProjectRoot` (src/OneWare.Essentials/Models/IProjectRoot.cs): root folder for a project,
-  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic.
+  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic. Override `IsDirectoryExcluded` to skip whole
+  folders without reading them. `ShowHiddenFiles` is the state of the button in the project explorer.
 - `IProjectRootWithFile` (src/OneWare.Essentials/Models/IProjectRootWithFile.cs): adds a project
   file path, `UniversalProjectProperties`, and modification tracking.
 - `IPackageState` (src/OneWare.Essentials/Models/IPackageState.cs): package status for the package
@@ -325,7 +351,7 @@ The following sections document the core services and their key functions.
 
 #### `IPluginService` (src/OneWare.Essentials/Services/IPluginService.cs)
 
-- `InstalledPlugins`: current plugin list.
+- `InstalledPlugins`: read-only list of the current plugins, including those that were not loaded.
 - `AddPlugin(string path)`: loads a plugin folder and registers any modules.
 - `RemovePlugin(IPlugin plugin)`: removes a plugin from the session.
 
@@ -336,9 +362,9 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 
 #### `IWindowService` (src/OneWare.Essentials/Services/IWindowService.cs)
 
-- `RegisterUiExtension(string key, OneWareUiExtension)`: add UI by key.
+- `RegisterUiExtension(string key, OneWareUiExtension)`: add UI by key. Use the constants in `UiExtensionPoints`.
 - `GetUiExtensions(string key)`: retrieve registered UI extensions.
-- `RegisterMenuItem(string key, params MenuItemModel[])`: inject menu items by path.
+- `RegisterMenuItem(string key, params MenuItemModel[])`: inject menu items by path. Use the constants in `MenuPaths`.
 - `GetMenuItems(string key)`: read menu entries for a path.
 - `Show(...)`, `ShowDialogAsync(...)`: open windows/dialogs.
 - `ShowMessageBoxAsync`, `ShowMessageAsync`, `ShowYesNoAsync`, `ShowYesNoCancelAsync`,
@@ -347,6 +373,11 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 - `ShowNotification(...)`, `ShowNotificationWithButton(...)`: toast notifications.
 - `ActivateMainWindow()`: bring the main window to foreground.
 
+#### `IThemeService` (src/OneWare.Essentials/Services/IThemeService.cs)
+
+- `ActualTheme`: the theme that is shown, always `Dark` or `Light`, even when the user selected "System".
+- `ActualThemeChanges`: emits the current theme on subscription and on every change (UI thread).
+
 #### `IMainDockService` (src/OneWare.Essentials/Services/IMainDockService.cs)
 
 - `RegisterDocumentView<T>(extensions)`: map file extensions to document view models.
@@ -354,6 +385,8 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 - `RegisterLayoutExtension<T>(location)`: add dockable layout extensions.
 - `Show<T>()` / `Show(IDockable)`: display dockable views.
 - `OpenFileAsync(fullPath)` / `CloseFileAsync(fullPath)`: open/close documents.
+- `OpenFiles`: read-only view of the open documents by path key. `RegisterOpenFile(fullPath, document)` and
+  `UnregisterOpenFile(fullPath)` change it; most plugins only need `OpenFileAsync` / `CloseFileAsync`.
 - `LoadLayout(name, reset)` / `SaveLayout()`: manage layout persistence.
 - `SearchView(...)`: find a dockable in the layout.
 - `InitializeContent()`: initialize dock content when needed.
@@ -643,8 +676,7 @@ Aggregates services from the app and plugins via `IServiceProvider` and `IServic
 Common extension patterns used across the built-in modules:
 
 - Add project explorer menu items using `IProjectExplorerService.RegisterConstructContextMenu`.
-- Add main menu items using `IWindowService.RegisterMenuItem` with a key path such as
-  `MainWindow_MainMenu/File/New`.
+- Add main menu items using `IWindowService.RegisterMenuItem` with a path from `MenuPaths`, such as `MenuPaths.FileNew`.
 - Show tools or documents using `IMainDockService.Show<T>()` and `IMainDockService.OpenFileAsync`.
 - Register settings for your module via `ISettingsService.RegisterSetting`.
 - Attach file icons with `IFileIconService.RegisterFileIcon`. Prefer the built-in `FileIcon.*` resources (see `docs/Styling.md`).
@@ -804,16 +836,22 @@ Implement these interfaces to extend the toolchain pipeline:
 
 ### UI extension hooks used by Universal FPGA tooling
 
-Use `IWindowService.RegisterUiExtension` to add UI to these extension points:
+Use `IWindowService.RegisterUiExtension` with the constants of `UiExtensionPoints` (`OneWare.Essentials.Services`) and
+`FpgaUiExtensionPoints` (`OneWare.UniversalFpgaProjectSystem.Services`):
 
-- `MainWindow_RoundToolBarExtension`: main toolbar row.
-- `UniversalFpgaToolBar_CompileMenuExtension`: compile button menu.
-- `UniversalFpgaToolBar_PinPlannerMenuExtension`: pin planner menu.
-- `UniversalFpgaToolBar_DownloaderConfigurationExtension`: download configuration area.
-- `CompileWindow_TopRightExtension`: pin planner window (top right region).
-- `WelcomeScreen_Header`: welcome screen, below the app logo and version. Meant for short, subtle hints
+- `UiExtensionPoints.MainToolBar`, `MainToolBarLeft`, `MainToolBarRight`: main toolbar, shown in both window layouts.
+- `UiExtensionPoints.ProjectSelector`: project selection at the start of the toolbar, shown in both window layouts.
+- `UiExtensionPoints.CompactToolBar`: next to the project selection, only shown in the compact window layout (used for
+  the branch).
+- `UiExtensionPoints.StatusBarRight`: right side of the status bar.
+- `FpgaUiExtensionPoints.CompileMenu`: compile button menu.
+- `FpgaUiExtensionPoints.PinPlannerMenu`: pin planner menu.
+- `FpgaUiExtensionPoints.DownloaderConfiguration`: download configuration area.
+- `FpgaUiExtensionPoints.PinPlannerWindowTopRight`: pin planner window (top right region).
+- `UiExtensionPoints.EditorBottom`: below the text editor.
+- `UiExtensionPoints.WelcomeHeader`: welcome screen, below the app logo and version. Meant for short, subtle hints
   (one `caption` line with `link` buttons); hide the control when it no longer applies, so it leaves no gap.
-- `EditView_Top`: top editor panel (used for test bench toolbar). Use the `Border.editor-bar` /
+- `UiExtensionPoints.EditorTop`: top editor panel (used for test bench toolbar). Use the `Border.editor-bar` /
   `WrapPanel.editor-bar-items` style classes so the bar matches the others and wraps on small screens
   (see `docs/Styling.md`, "Editor bar").
 

@@ -66,7 +66,7 @@ public class UniversalFpgaProjectSystemModule : OneWareModuleBase
         serviceProvider.Resolve<ILanguageManager>()
             .RegisterLanguageExtensionLink(UniversalFpgaProjectRoot.ProjectFileExtension, ".json");
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/New",
+        windowService.RegisterMenuItem(MenuPaths.FileNew,
             new MenuItemModel("FpgaProject")
             {
                 Header = "FPGA Project",
@@ -75,7 +75,7 @@ public class UniversalFpgaProjectSystemModule : OneWareModuleBase
                 Icon = new IconModel("UniversalProject")
             });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/Open",
+        windowService.RegisterMenuItem(MenuPaths.FileOpen,
             new MenuItemModel("FpgaProject")
             {
                 Header = "FPGA Project",
@@ -92,14 +92,14 @@ public class UniversalFpgaProjectSystemModule : OneWareModuleBase
 
         var toolBarViewModel = serviceProvider.Resolve<UniversalFpgaProjectToolBarViewModel>();
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu",
+        windowService.RegisterMenuItem(MenuPaths.Main,
             new MenuItemModel("FPGA")
             {
                 Header = "FPGA",
                 Priority = 200
             });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/FPGA", new MenuItemModel("Download")
+        windowService.RegisterMenuItem(MenuPaths.Main + "/FPGA", new MenuItemModel("Download")
         {
             Header = "Config FPGA",
             Command = new AsyncRelayCommand(() => toolBarViewModel.DownloadAsync()),
@@ -111,10 +111,10 @@ public class UniversalFpgaProjectSystemModule : OneWareModuleBase
             Icon = new IconModel("CreateIcon")
         });
 
-        windowService.RegisterUiExtension("MainWindow_RoundToolBarExtension",
+        windowService.RegisterUiExtension(UiExtensionPoints.MainToolBar,
             new OneWareUiExtension(x => new UniversalFpgaProjectToolBarView { DataContext = toolBarViewModel }));
 
-        windowService.RegisterUiExtension("EditView_Top", new OneWareUiExtension(x =>
+        windowService.RegisterUiExtension(UiExtensionPoints.EditorTop, new OneWareUiExtension(x =>
         {
             if (x is string fullPath)
                 return new UniversalFpgaProjectTestBenchToolBarView

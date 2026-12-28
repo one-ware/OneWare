@@ -12,17 +12,22 @@ using OneWare.Core.Data;
 
 namespace OneWare.Studio.Desktop.Views;
 
+/// <summary>
+///     Shown while the application starts: the product name and year on a calm dark card, with a field of squares that
+///     picks up the square of the ONE WARE logo.
+/// </summary>
 public class SplashWindow : Window
 {
-    private const double CardWidth = 540;
-    private const double CardHeight = 304;
-    private const double ShadowMargin = 16;
-    private const double IndicatorWidth = 140;
-    private static readonly Color BackgroundColor = Color.Parse("#2B2D30");
-    private static readonly Color BorderColor = Color.Parse("#3C3F44");
-    private static readonly Color ForegroundColor = Color.Parse("#DFE1E5");
-    private static readonly Color MutedColor = Color.Parse("#9DA0A8");
-    private static readonly Color AccentColor = Color.Parse("#009688");
+    private const double CardWidth = 640;
+    private const double CardHeight = 360;
+    private const double ShadowMargin = 24;
+    private const double ContentMargin = 40;
+    private const double IndicatorWidth = 160;
+    private static readonly Color BackgroundColor = Color.Parse("#141516");
+    private static readonly Color BorderColor = Color.Parse("#2A2C2E");
+    private static readonly Color ForegroundColor = Color.Parse("#F2F3F3");
+    private static readonly Color MutedColor = Color.Parse("#8B9092");
+    private static readonly Color AccentColor = Color.Parse("#00B8A5");
 
     // Paths from branding/logo-oneware.svg, cropped to the glyph bounds (35.6, 29.4, 368.2 x 52.6).
     private const double LogoOffsetX = -35.6;
@@ -47,7 +52,7 @@ public class SplashWindow : Window
 
     private const string LogoAccentPath = "M224.3,48.2 h15.1 v15.1 h-15.1 Z";
 
-    private static readonly CornerRadius Radius = new(8);
+    private static readonly CornerRadius Radius = new(12);
     private readonly Border _card;
     private readonly Border _indicator;
 
@@ -62,43 +67,13 @@ public class SplashWindow : Window
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
 
-        var baseLayer = new Border
-        {
-            Background = new SolidColorBrush(BackgroundColor)
-        };
-
-        var highlightLayer = new Border
-        {
-            Background = CreateGlow(0.22, 0.22, 164, Color.FromArgb(
-                13, ForegroundColor.R, ForegroundColor.G, ForegroundColor.B))
-        };
-        var glowLayer = new Border
-        {
-            Background = CreateGlow(0.78, 0.30, 198, Color.FromArgb(
-                31, AccentColor.R, AccentColor.G, AccentColor.B))
-        };
-
-        var grid = new GridPattern
-        {
-            Opacity = 0.85,
-            OpacityMask = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0.25, 0.07, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0.75, 0.93, RelativeUnit.Relative),
-                GradientStops =
-                {
-                    new GradientStop(Colors.Transparent, 0.15),
-                    new GradientStop(Colors.Black, 0.33),
-                    new GradientStop(Colors.Black, 0.67),
-                    new GradientStop(Colors.Transparent, 0.85)
-                }
-            }
-        };
-
         var logo = new Viewbox
         {
-            Width = 300,
+            Width = 168,
             Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(ContentMargin),
             Child = new Canvas
             {
                 Width = LogoWidth,
@@ -111,46 +86,37 @@ public class SplashWindow : Window
             }
         };
 
-        var product = new TextBlock
+        var product = new StackPanel
         {
-            Text = "STUDIO",
-            FontSize = 13,
-            FontWeight = FontWeight.Medium,
-            LetterSpacing = 9,
-            Foreground = new SolidColorBrush(MutedColor),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(9, 18, 0, 0)
-        };
-
-        var branding = new StackPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 0),
-            Children = { logo, product }
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            // The side bearing of the large letters is compensated, so they line up with the logo
+            Margin = new Thickness(ContentMargin - 3, 0, 0, 62),
+            Children =
+            {
+                CreateTitle("Studio", FontWeight.SemiBold, ForegroundColor),
+                CreateTitle(Global.Version.Major.ToString(), FontWeight.Light, AccentColor, -18)
+            }
         };
 
         var footer = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(20, 0, 20, 16),
+            Margin = new Thickness(ContentMargin, 0, ContentMargin, 28),
             Children =
             {
-                new TextBlock
-                {
-                    Text = "Starting\u2026",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(MutedColor, 0.8)
-                },
-                new TextBlock
-                {
-                    Text = $"v{Global.VersionCode}",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(MutedColor, 0.8),
-                    [Grid.ColumnProperty] = 1
-                }
+                CreateCaption("Starting\u2026", 0),
+                CreateCaption($"Version {Global.Version.ToString(3)}", 1)
             }
+        };
+
+        var squares = new SquareField
+        {
+            Width = 360,
+            Height = CardHeight - 72,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top
         };
 
         _indicator = new Border
@@ -174,12 +140,12 @@ public class SplashWindow : Window
         {
             Height = 2,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Background = new SolidColorBrush(ForegroundColor, 0.06),
+            Background = new SolidColorBrush(ForegroundColor, 0.05),
             ClipToBounds = true,
             Child = _indicator
         };
 
-        var innerStroke = new Border
+        var outline = new Border
         {
             CornerRadius = Radius,
             BorderThickness = new Thickness(1),
@@ -193,7 +159,7 @@ public class SplashWindow : Window
             ClipToBounds = true,
             Child = new Panel
             {
-                Children = { baseLayer, highlightLayer, glowLayer, grid, branding, footer, progressTrack, innerStroke }
+                Children = { squares, logo, product, footer, progressTrack, outline }
             }
         };
 
@@ -204,9 +170,9 @@ public class SplashWindow : Window
             Background = new SolidColorBrush(BackgroundColor),
             BoxShadow = new BoxShadows(new BoxShadow
             {
-                OffsetY = 6,
-                Blur = 18,
-                Color = Color.FromArgb(0x70, BackgroundColor.R, BackgroundColor.G, BackgroundColor.B)
+                OffsetY = 8,
+                Blur = 24,
+                Color = Color.FromArgb(0x60, 0, 0, 0)
             }),
             Child = clip
         };
@@ -233,30 +199,36 @@ public class SplashWindow : Window
     {
         if (ElementComposition.GetElementVisual(_indicator) is not { } visual) return;
 
-        var trackWidth = (float)CardWidth;
         var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
         animation.Target = nameof(CompositionVisual.Offset);
         animation.InsertKeyFrame(0f, new Vector3(-(float)IndicatorWidth, 0, 0));
-        animation.InsertKeyFrame(1f, new Vector3(trackWidth, 0, 0), new SineEaseInOut());
+        animation.InsertKeyFrame(1f, new Vector3((float)CardWidth, 0, 0), new SineEaseInOut());
         animation.Duration = TimeSpan.FromMilliseconds(1600);
         animation.IterationBehavior = AnimationIterationBehavior.Forever;
         visual.StartAnimation(nameof(CompositionVisual.Offset), animation);
     }
 
-    private static RadialGradientBrush CreateGlow(double centerX, double centerY, double radius, Color color)
+    private static TextBlock CreateTitle(string text, FontWeight weight, Color color, double topMargin = 0)
     {
-        var center = new RelativePoint(centerX, centerY, RelativeUnit.Relative);
-        return new RadialGradientBrush
+        return new TextBlock
         {
-            Center = center,
-            GradientOrigin = center,
-            RadiusX = new RelativeScalar(radius, RelativeUnit.Absolute),
-            RadiusY = new RelativeScalar(radius, RelativeUnit.Absolute),
-            GradientStops =
-            {
-                new GradientStop(color, 0),
-                new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1)
-            }
+            Text = text,
+            FontSize = 60,
+            Margin = new Thickness(0, topMargin, 0, 0),
+            LetterSpacing = -1.5,
+            FontWeight = weight,
+            Foreground = new SolidColorBrush(color)
+        };
+    }
+
+    private static TextBlock CreateCaption(string text, int column)
+    {
+        return new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(MutedColor),
+            [Grid.ColumnProperty] = column
         };
     }
 
@@ -271,20 +243,35 @@ public class SplashWindow : Window
         };
     }
 
-    private sealed class GridPattern : Control
+    /// <summary>
+    ///     Squares on a regular grid that get larger and brighter towards the upper right corner.
+    /// </summary>
+    private sealed class SquareField : Control
     {
-        private const double CellSize = 27;
-        private static readonly IPen LinePen = new Pen(new SolidColorBrush(Color.FromArgb(26, 0, 200, 170)));
+        private const double CellSize = 24;
+        private const double MaxSquareSize = 15;
 
         public override void Render(DrawingContext context)
         {
             var size = Bounds.Size;
+            var columns = (int)(size.Width / CellSize);
+            var rows = (int)(size.Height / CellSize);
 
-            for (var x = CellSize; x < size.Width; x += CellSize)
-                context.DrawLine(LinePen, new Point(x + 0.5, 0), new Point(x + 0.5, size.Height));
+            for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+            {
+                // Distance to the upper right corner, bent by two waves so the edge does not look like a plain circle
+                var x = (columns - 1 - column) / (double)columns;
+                var y = row / (double)rows;
+                var wave = 0.10 * Math.Sin(column * 0.9 + row * 0.35) + 0.07 * Math.Cos(row * 1.1 - column * 0.4);
+                var strength = Math.Clamp(1.05 - Math.Sqrt(x * x + y * y * 0.9) + wave, 0, 1);
+                if (strength < 0.06) continue;
 
-            for (var y = CellSize; y < size.Height; y += CellSize)
-                context.DrawLine(LinePen, new Point(0, y + 0.5), new Point(size.Width, y + 0.5));
+                var side = 2 + (MaxSquareSize - 2) * strength;
+                var brush = new SolidColorBrush(AccentColor, 0.08 + 0.82 * strength * strength);
+                var center = new Point(size.Width - (columns - column - 0.5) * CellSize, (row + 0.5) * CellSize);
+                context.FillRectangle(brush, new Rect(center.X - side / 2, center.Y - side / 2, side, side));
+            }
         }
     }
 }

@@ -29,11 +29,11 @@ public class UniversalFpgaProjectToolBarViewModel : ObservableObject
         FpgaService = fpgaService;
 
         DownloaderConfigurationExtension =
-            windowService.GetUiExtensions("UniversalFpgaToolBar_DownloaderConfigurationExtension");
+            windowService.GetUiExtensions(FpgaUiExtensionPoints.DownloaderConfiguration);
 
-        CompileMenuExtension = windowService.GetUiExtensions("UniversalFpgaToolBar_CompileMenuExtension");
+        CompileMenuExtension = windowService.GetUiExtensions(FpgaUiExtensionPoints.CompileMenu);
 
-        PinPlannerMenuExtension = windowService.GetUiExtensions("UniversalFpgaToolBar_PinPlannerMenuExtension");
+        PinPlannerMenuExtension = windowService.GetUiExtensions(FpgaUiExtensionPoints.PinPlannerMenu);
 
         settingsService.Bind("UniversalFpgaProjectSystem_LongTermProgramming",
             this.WhenValueChanged(x => x.LongTermProgramming)).Subscribe(x => LongTermProgramming = x);

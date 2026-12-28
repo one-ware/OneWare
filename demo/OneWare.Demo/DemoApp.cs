@@ -37,7 +37,7 @@ public class DemoApp : App
 
     public override void Initialize()
     {
-        var themeManager = new ThemeManager(SettingsService, Paths);
+        _ = new ThemeManager(SettingsService);
         base.Initialize();
 
         Styles.Add(new StyleInclude(new Uri("avares://OneWare.Demo"))

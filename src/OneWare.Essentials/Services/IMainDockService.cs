@@ -16,9 +16,10 @@ public interface IMainDockService : INotifyPropertyChanged
     public RootDock? Layout { get; }
 
     /// <summary>
-    /// Map of open file paths to document view models.
+    /// Open documents by path key (see <c>ToPathKey</c>). Use <see cref="RegisterOpenFile" /> and
+    /// <see cref="UnregisterOpenFile" /> to change it.
     /// </summary>
-    public Dictionary<string, IExtendedDocument> OpenFiles { get; }
+    public IReadOnlyDictionary<string, IExtendedDocument> OpenFiles { get; }
 
     /// <summary>
     /// Currently active document.
@@ -66,7 +67,12 @@ public interface IMainDockService : INotifyPropertyChanged
     public Task<bool> CloseFileAsync(string fullPath);
 
     /// <summary>
-    /// Removes a file from the open file registry.
+    /// Adds a document to the open files. An already registered document for the same path is kept.
+    /// </summary>
+    public void RegisterOpenFile(string fullPath, IExtendedDocument document);
+
+    /// <summary>
+    /// Removes a file from the open files and stops watching it for external changes.
     /// </summary>
     public void UnregisterOpenFile(string fullPath);
 

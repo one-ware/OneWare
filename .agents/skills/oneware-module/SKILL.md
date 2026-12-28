@@ -69,7 +69,8 @@ examples. The public API surface and extension points are documented in
 
    Browser (WASM) builds can't start processes or use native libraries, so keep such modules desktop-only.
 
-5. **UI**: follow the `oneware-styling` skill for any `.axaml`.
+5. **UI**: follow the `oneware-styling` skill for any `.axaml`. Register menu items and UI extensions with the constants
+   in `MenuPaths`, `UiExtensionPoints` and `FpgaUiExtensionPoints` instead of string keys.
 
 6. **Tests** (when the module has logic): `tests/OneWare.<Name>.UnitTests/`, importing `build/props/XUnit.props`
    (xUnit v3, so the test project is an executable). For UI tests, also import `build/props/Avalonia.Headless.XUnit.props`, add a `TestApp.cs` with
@@ -84,6 +85,7 @@ examples. The public API surface and extension points are documented in
   `Private="false"` references (buildTransitive targets); in-repo plugins with a `ProjectReference` import
   `src/OneWare.Essentials/buildTransitive/OneWare.Essentials.targets`. `OneWare.*` and other-plugin assemblies need
   the same major version and an equal or newer version, third-party assemblies only need to be present.
+  `PluginReferenceVerifier` additionally rejects plugins whose own code uses APIs the host doesn't have.
 - A plugin that extends another plugin declares `dependencies` in its package manifest version and references the
   other plugin's shared assembly with `Private="false"`, so it is listed in `oneware-plugin.json`; see
   "Plugins that extend another plugin" in `docs/PluginDevelopment.md`.

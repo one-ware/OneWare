@@ -82,7 +82,7 @@ public class AdvancedHostWindow : HostWindow
         {
             _cancelClose = false;
             foreach (var file in unsavedFiles)
-                _mainDockService.OpenFiles.Remove(file.FullPath.ToPathKey());
+                _mainDockService.UnregisterOpenFile(file.FullPath);
 
             Dispatcher.UIThread.Post(Close);
         }

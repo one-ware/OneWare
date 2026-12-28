@@ -39,7 +39,7 @@ public interface ISettingsService
     /// <summary>
     /// Registers a titled setting in the specified category.
     /// </summary>
-    public void RegisterSetting(string cateogory, string subCategory, string key, TitledSetting setting);
+    public void RegisterSetting(string category, string subCategory, string key, TitledSetting setting);
 
     /// <summary>
     /// Updates a titled setting definition.

@@ -75,7 +75,7 @@ public class PluginPackageInstaller : PackageInstallerBase
         }
 
         var plugin = _pluginService.AddPlugin(context.ExtractionPath);
-        var warning = plugin != null && !plugin.IsCompatible ? plugin.CompatibilityReport : null;
+        var warning = plugin != null && !plugin.IsCompatible ? plugin.CompatibilityReport?.Report : null;
 
         return Task.FromResult(new PackageInstallerResult(PackageStatus.Installed, warning));
     }

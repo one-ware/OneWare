@@ -87,7 +87,7 @@ public class StudioApp : App
     {
         Name = Paths.AppName;
         
-        var themeManager = new ThemeManager(SettingsService, Paths);
+        _ = new ThemeManager(SettingsService);
         base.Initialize();
         
         Styles.Add(new StudioStyles());

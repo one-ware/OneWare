@@ -12,13 +12,15 @@ namespace OneWare.Essentials.PackageManager.Compatibility;
 ///             so a plugin built for 2027.1 runs on every 2027.x release from 2027.1 on.
 ///         </item>
 ///         <item>Other (third-party) assemblies only need to be present, their version is not checked.</item>
+///         <item>An installed plugin must only use APIs that exist in the running application.</item>
 ///         <item>A plugin without a valid manifest is not compatible.</item>
 ///     </list>
 /// </remarks>
 public static class PluginCompatibilityChecker
 {
     /// <summary>
-    ///     Checks the <c>oneware-plugin.json</c> of the plugin at <paramref name="path" />.
+    ///     Checks the <c>oneware-plugin.json</c> of the plugin at <paramref name="path" /> and whether the APIs its
+    ///     assemblies use exist, see <see cref="PluginReferenceVerifier" />.
     /// </summary>
     /// <param name="path">Plugin folder.</param>
     /// <param name="pluginAssemblies">
@@ -29,7 +31,36 @@ public static class PluginCompatibilityChecker
         IReadOnlyDictionary<string, Version> pluginAssemblies)
     {
         var manifest = PluginManifest.Load(path);
-        return manifest == null ? InvalidManifest() : CheckCompatibility(manifest, pluginAssemblies);
+        if (manifest == null) return InvalidManifest();
+
+        var report = CheckCompatibility(manifest, pluginAssemblies);
+        return report.IsCompatible ? CheckReferences(path, report) : report;
+    }
+
+    /// <summary>
+    ///     Adds the APIs the plugin uses but the application does not provide. APIs missing in the plugin's own code
+    ///     make it incompatible. Third-party libraries often contain code paths the plugin never uses, so they only
+    ///     add an issue.
+    /// </summary>
+    private static CompatibilityReport CheckReferences(string path, CompatibilityReport report)
+    {
+        IReadOnlyList<MissingApi> missing;
+        try
+        {
+            missing = PluginReferenceVerifier.FindMissingApis(PluginAssemblyFiles.Enumerate(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // An unreadable plugin is reported when it is loaded
+            return report;
+        }
+
+        if (missing.Count == 0) return report;
+
+        var issues = missing.OrderByDescending(x => x.IsOwnCode).Select(x =>
+            new CompatibilityIssue(x.HostAssembly, null, null, CompatibilityRecordKind.MissingApi, x.Api));
+
+        return new CompatibilityReport(!missing.Any(x => x.IsOwnCode), [.. report.Issues, .. issues]);
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ public class OutputModule : OneWareModuleBase
 
         settingsService.Register("Output_Autoscroll", true);
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("Output")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("Output")
         {
             Header = "Output",
             Command = new RelayCommand(() => dockService.Show(serviceProvider.Resolve<IOutputService>(), DockShowLocation.Bottom)),
