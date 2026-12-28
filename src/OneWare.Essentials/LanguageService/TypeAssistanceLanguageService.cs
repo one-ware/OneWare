@@ -213,6 +213,7 @@ public abstract class TypeAssistanceLanguageService : TypeAssistanceBase
             {
                 CompleteAction = x => _ = RenameSymbolAsync(renameRange, x ?? "")
             };
+            EditorPopupHelper.UseOverlayLayerIfNeeded(textInputWindow, CodeBox);
             textInputWindow.Show();
         }
         else
@@ -573,6 +574,8 @@ public abstract class TypeAssistanceLanguageService : TypeAssistanceBase
                 AdditionalOffset = new Vector(0, -(SettingsService.GetSettingValue<int>("Editor_FontSize") * 1.4))
             };
 
+            EditorPopupHelper.UseOverlayLayerIfNeeded(OverloadInsight, CodeBox);
+
             OverloadInsight.SetValue(TextBlock.FontSizeProperty,
                 SettingsService.GetSettingValue<int>("Editor_FontSize"));
             
@@ -620,6 +623,8 @@ public abstract class TypeAssistanceLanguageService : TypeAssistanceBase
                 StartOffset = completionOffset,
                 EndOffset = CodeBox.CaretOffset
             };
+
+            EditorPopupHelper.UseOverlayLayerIfNeeded(Completion, CodeBox);
 
             Observable.FromEventPattern(Completion, nameof(Completion.Closed)).Take(1).Subscribe(x =>
             {
