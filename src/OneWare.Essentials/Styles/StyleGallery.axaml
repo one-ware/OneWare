@@ -172,6 +172,17 @@
                     <ListBoxItem Content="Item 2 (selected)" />
                     <ListBoxItem Content="Item 3" />
                 </ListBox>
+                <controls:SegmentedControl Classes="icons" SelectedIndex="1" HorizontalAlignment="Left">
+                    <controls:SegmentedControlItem>
+                        <PathIcon Classes="small" Data="{StaticResource Icon.Edit}" />
+                    </controls:SegmentedControlItem>
+                    <controls:SegmentedControlItem>
+                        <PathIcon Classes="small" Data="{StaticResource Icon.SplitView}" />
+                    </controls:SegmentedControlItem>
+                    <controls:SegmentedControlItem>
+                        <PathIcon Classes="small" Data="{StaticResource Icon.Eye}" />
+                    </controls:SegmentedControlItem>
+                </controls:SegmentedControl>
                 <TabStrip Classes="pills" SelectedIndex="0">
                     <TabStripItem Content="Pill 1" />
                     <TabStripItem Content="Pill 2" />

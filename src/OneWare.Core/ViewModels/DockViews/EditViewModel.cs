@@ -354,7 +354,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         return false;
     }
 
-    public void JumpToLine(int lineNumber, bool select = true)
+    public virtual void JumpToLine(int lineNumber, bool select = true)
     {
         _ = JumpToLineAsync(lineNumber, select);
     }
@@ -372,7 +372,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         }
     }
 
-    public void Select(int offset, int length)
+    public virtual void Select(int offset, int length)
     {
         _ = SelectAsync(offset, length);
     }

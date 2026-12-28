@@ -221,6 +221,8 @@ The icon strip shows the `Icon` and `Title` of the tool, so every tool view mode
 - `ListBox`: `transparent`, `InvisibleSelection`. By default it is an inset field (control background, low border,
   same corner radius as `TextBox`). Setting `BorderThickness="0"` makes it square for lists that sit edge-to-edge in a panel.
   Items are rounded rows with a hover highlight and an accent selection.
+- `SegmentedControl`: `icons` (flat 24 px icon segments for toolbars, accent tint on the selected one like a checked
+  icon `ToggleButton`). Without a class it is a bordered control for text segments.
 - `TabStrip`: `pills` (compact rounded tabs that fit a 24 px toolbar, accent tint on the selected one). Put it in a
   `header` next to the toolbar and bind its `SelectedIndex` to a `TabControl` with `no-strip`, which hides the
   control's own tab row and only shows the selected content. The Debugger panel uses this.

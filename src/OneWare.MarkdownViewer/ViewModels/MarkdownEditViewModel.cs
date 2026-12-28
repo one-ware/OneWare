@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Avalonia.Controls;
@@ -10,6 +11,7 @@ using OneWare.Essentials.LanguageService;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.Extensions;
+using OneWare.MarkdownViewer.Editing;
 
 namespace OneWare.MarkdownViewer.ViewModels;
 
@@ -20,10 +22,15 @@ namespace OneWare.MarkdownViewer.ViewModels;
 /// </summary>
 public class MarkdownEditViewModel : EditViewModel
 {
+    public const string ViewModeSettingKey = "MarkdownViewer_ViewMode";
+    public const string SyncScrollSettingKey = "MarkdownViewer_SyncScroll";
+
     private readonly CompositeDisposable _markdownComposite = new();
+    private readonly ISettingsService _settingsService;
 
     private bool _showEditor = true;
     private bool _showPreview = true;
+    private bool _isSyncScrollEnabled;
     private string? _markdownText;
 
     public MarkdownEditViewModel(string fullPath, ILogger logger, IFileIconService fileIconService,
@@ -32,6 +39,11 @@ public class MarkdownEditViewModel : EditViewModel
         BackupService backupService) : base(fullPath, logger, fileIconService, settingsService, mainDockService,
         languageManager, windowService, projectExplorerService, errorService, backupService)
     {
+        _settingsService = settingsService;
+        _isSyncScrollEnabled = settingsService.GetSettingValue<bool>(SyncScrollSettingKey);
+        ApplyViewMode(settingsService.GetSettingValue<int>(ViewModeSettingKey));
+
+        FormatCommand = new RelayCommand<MarkdownFormat>(Format, _ => ShowEditor && !IsReadOnly);
         ToggleEditorCommand = new RelayCommand(() => ShowEditor = !ShowEditor);
         TogglePreviewCommand = new RelayCommand(() => ShowPreview = !ShowPreview);
 
@@ -47,6 +59,8 @@ public class MarkdownEditViewModel : EditViewModel
             .DisposeWith(_markdownComposite);
     }
 
+    public RelayCommand<MarkdownFormat> FormatCommand { get; }
+
     public RelayCommand ToggleEditorCommand { get; }
 
     public RelayCommand TogglePreviewCommand { get; }
@@ -55,6 +69,17 @@ public class MarkdownEditViewModel : EditViewModel
     {
         get => _markdownText;
         private set => SetProperty(ref _markdownText, value);
+    }
+
+    /// <summary>Whether the editor and the preview scroll together.</summary>
+    public bool IsSyncScrollEnabled
+    {
+        get => _isSyncScrollEnabled;
+        set
+        {
+            if (SetProperty(ref _isSyncScrollEnabled, value))
+                _settingsService.SetSettingValue(SyncScrollSettingKey, value);
+        }
     }
 
     public bool ShowEditor
@@ -98,12 +123,10 @@ public class MarkdownEditViewModel : EditViewModel
         get => ShowEditor && ShowPreview ? 1 : ShowPreview ? 2 : 0;
         set
         {
-            if (value < 0) return;
-            // Enable the new pane before hiding the other so at least one stays visible throughout
-            if (value != 0) ShowPreview = true;
-            if (value != 2) ShowEditor = true;
-            if (value == 0) ShowPreview = false;
-            if (value == 2) ShowEditor = false;
+            if (value < 0 || value == ViewModeIndex) return;
+            ApplyViewMode(value);
+            // The next markdown file opens in the layout chosen last
+            _settingsService.SetSettingValue(ViewModeSettingKey, value);
         }
     }
 
@@ -115,6 +138,44 @@ public class MarkdownEditViewModel : EditViewModel
     public GridLength PreviewColumnWidth =>
         ShowPreview ? new GridLength(1, GridUnitType.Star) : new GridLength(0, GridUnitType.Auto);
 
+    public override void JumpToLine(int lineNumber, bool select = true)
+    {
+        ShowEditor = true;
+        base.JumpToLine(lineNumber, select);
+    }
+
+    public override void Select(int offset, int length)
+    {
+        ShowEditor = true;
+        base.Select(offset, length);
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(ShowEditor) or nameof(IsReadOnly)) FormatCommand?.NotifyCanExecuteChanged();
+    }
+
+    private void ApplyViewMode(int mode)
+    {
+        // Enable the new pane before hiding the other so at least one stays visible throughout
+        if (mode != 0) ShowPreview = true;
+        if (mode != 2) ShowEditor = true;
+        if (mode == 0) ShowPreview = false;
+        if (mode == 2) ShowEditor = false;
+    }
+
+    private void Format(MarkdownFormat format)
+    {
+        if (Editor.Document is not { } document) return;
+
+        var edit = MarkdownFormatter.Apply(format, document.Text, Editor.SelectionStart, Editor.SelectionLength);
+        document.Replace(edit.Offset, edit.Length, edit.Text);
+        Editor.Select(edit.SelectionStart, edit.SelectionLength);
+        Editor.TextArea.Caret.BringCaretToView();
+        Editor.TextArea.Focus();
+    }
+
     private void OnEditorChanged(object? sender, EventArgs e)
     {
         UpdateMarkdown();
@@ -122,10 +183,16 @@ public class MarkdownEditViewModel : EditViewModel
 
     private void UpdateMarkdown()
     {
-        if (Dispatcher.UIThread.CheckAccess())
-            MarkdownText = Editor.Document?.Text ?? string.Empty;
-        else
-            Dispatcher.UIThread.Post(() => MarkdownText = Editor.Document?.Text ?? string.Empty);
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(UpdateMarkdown);
+            return;
+        }
+
+        // Rendered once the preview is shown again
+        if (!ShowPreview) return;
+
+        MarkdownText = Editor.Document?.Text ?? string.Empty;
     }
 
     public override bool OnClose()
@@ -138,9 +205,3 @@ public class MarkdownEditViewModel : EditViewModel
         return true;
     }
 }
-
-
-
-
-
-

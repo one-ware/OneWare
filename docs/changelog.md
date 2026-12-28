@@ -15,6 +15,8 @@
 - Extensions built for a 2027 release keep working on all later 2027 releases
 - Added commands to the Copilot chat: type `/` for a list with completion, for example `/remote on`, `/compact`,
   `/context` or `/review`, and to run skills
+- The markdown editor and its preview scroll together, in both directions, and a toolbar adds buttons for headings,
+  bold (`Ctrl+B`), italic (`Ctrl+I`), code, links, lists, tasks and quotes. The layout chosen last is remembered
 - Plugin development: the new `OneWare.Plugin.Sdk` sets up plugin projects, starts OneWare Studio with the plugin on
   `dotnet run`, creates the release files and can build plugins against an OneWare checkout without NuGet packages
 - `--modules` accepts several plugin folders separated by `;`, and they replace installed plugins with the same id
