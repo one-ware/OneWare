@@ -18,9 +18,11 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <LayoutTransformControl Name="PART_LayoutTransformControl" UseRenderTransform="True">
-                        <Border Classes="overlay" Margin="8 0 8 8">
-                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
-                                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        <Border Classes="overlay glass-frame" Margin="8 0 8 8">
+                            <Border Classes="glass-surface">
+                                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+                            </Border>
                         </Border>
                     </LayoutTransformControl>
                 </ControlTemplate>
@@ -74,11 +76,6 @@
             </Style>
         </ControlTheme>
     </Styles.Resources>
-
-    <!-- The content reaches the edges, a value in the template would lose against the class -->
-    <Style Selector="NotificationCard /template/ Border.overlay">
-        <Setter Property="Padding" Value="0" />
-    </Style>
 
     <Style Selector="WindowNotificationManager">
         <Setter Property="Template">

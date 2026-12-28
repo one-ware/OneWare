@@ -11,6 +11,7 @@
                             Width="1366"
                             Height="768"
                             Name="MainWindowView"
+                            Classes.glass="{Binding HasTransparencyEffects}"
                             ExtendClientAreaToDecorationsHint="True"
                             Title="{Binding Title}"
                             WindowStartupLocation="CenterScreen"

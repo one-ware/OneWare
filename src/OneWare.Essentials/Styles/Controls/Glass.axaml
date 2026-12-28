@@ -1,0 +1,63 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OneWare.Essentials.Controls">
+
+    <!--
+        Frosted glass for popups, active in windows with the class "glass" (the main window, see
+        General_TransparencyEffects). A backdrop effect only sees what is drawn in the same window, so popups move from
+        their own native window to the overlay layer. Popups that still get a native window stay opaque.
+        Without the class nothing changes, also where popups always use the overlay layer (browser).
+    -->
+    <Style Selector=":is(Window).glass Popup">
+        <Setter Property="ShouldUseOverlayLayer" Value="True" />
+    </Style>
+
+    <!--
+        For own surfaces: "glass-surface" inside of a border with "glass-frame". The frame keeps the border and the
+        shadow, which the clipping of the surface would remove.
+    -->
+    <Style Selector="Border.glass-frame">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector=":is(Window).glass Border.glass-frame">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Border.glass-surface">
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusLarge}" />
+    </Style>
+
+    <Style Selector=":is(Window).glass Border.glass-surface,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] FlyoutPresenter /template/ Border#LayoutRoot,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] ContextMenu /template/ Border,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] MenuFlyoutPresenter /template/ Border,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] ToolTip /template/ Border,
+                     :is(Window).glass MenuItem:open /template/ Popup#PART_Popup[IsUsingOverlayLayer=True] > Border,
+                     :is(Window).glass ComboBox:dropdownopen /template/ Popup[IsUsingOverlayLayer=True] > Border,
+                     :is(Window).glass controls|SearchComboBox:dropdownopen /template/ Popup[IsUsingOverlayLayer=True] > Border">
+        <Setter Property="Background" Value="{DynamicResource ThemeGlassBrush}" />
+        <!-- Limits the effect to the rounded corners -->
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BackdropEffect">
+            <BlurEffect Radius="24" />
+        </Setter>
+    </Style>
+
+    <!-- Popups fade in shortly -->
+    <Style Selector=":is(Window).glass Popup[IsUsingOverlayLayer=True] FlyoutPresenter,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] ContextMenu,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] MenuFlyoutPresenter,
+                     :is(Window).glass Popup[IsUsingOverlayLayer=True] > Border.glass-frame">
+        <Style.Animations>
+            <Animation Duration="0:0:0.1" Easing="CubicEaseOut">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+
+</Styles>

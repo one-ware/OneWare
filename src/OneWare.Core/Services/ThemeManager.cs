@@ -14,6 +14,7 @@ public class ThemeManager
     public const string ThemeKey = "General_SelectedTheme";
     public const string AccentKey = "General_AccentColor";
     public const string LayoutKey = "General_WindowLayout";
+    public const string TransparencyKey = "General_TransparencyEffects";
 
     public const string CompactLayout = "Compact";
     public const string ClassicLayout = "Classic";
@@ -54,6 +55,13 @@ public class ThemeManager
                 HoverDescription =
                     "Compact combines title bar, menu and toolbar and opens tool windows from icons at the window edge. " +
                     "Classic shows the menu and toolbar in separate rows and tool windows as tabs."
+            });
+
+        settingsService.RegisterSetting("General", "Appearance", TransparencyKey,
+            new CheckBoxSetting("Transparency Effects", true)
+            {
+                HoverDescription =
+                    "Blurs what is behind menus, notifications and other popups. Turn it off if the application feels slow."
             });
 
         settingsService.GetSettingObservable<string>(ThemeKey).Subscribe(ApplyTheme);

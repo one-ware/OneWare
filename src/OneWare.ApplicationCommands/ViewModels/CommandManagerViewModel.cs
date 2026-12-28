@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Reactive.Linq;
 using System.Threading;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
@@ -263,7 +264,7 @@ public partial class CommandManagerViewModel : FlexibleWindowViewModelBase
         await _windowService.ShowDialogAsync(new AssignGestureView
         {
             DataContext = new AssignGestureViewModel(SelectedTab.SelectedItem.Command)
-        }, window.Host);
+        }, window.Host ?? TopLevel.GetTopLevel(window) as Window);
 
         _applicationCommandService.SaveKeyConfiguration();
 

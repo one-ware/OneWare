@@ -177,6 +177,7 @@ a fixed square instead, so an inline `Width` / `Height` of any size wins.
 | `statusbar` | Accent strip at the bottom of the window; text, icons, buttons and top-level menu items are white in both themes (popups opened from it keep the normal colors) |
 | `divider` (+ `vertical`) | 1 px line |
 | `overlay` | Floating popup surface with shadow |
+| `overlay glass-frame` with a `glass-surface` inside | Popup surface that is translucent and blurs what is behind it, see [Transparency](#transparency) |
 | `badge` (+ `accent` `success` `warning` `error`, `small` for dense rows) | Solid status pill (neutral grey by default) with small white text, dark on `success`; put a `TextBlock` inside. Not a container for buttons, use `inset` for that |
 | `ItemsControl.tags` | Row of `badge small` pills for `ProjectExplorerTag` items (project explorer file tags) |
 | `callout` (+ `success` `warning` `error`) | Inline info box |
@@ -255,6 +256,22 @@ Views must leave the space of the caption buttons free and must not assume that 
   normal `TextBlock`.
 - `TreeDataGrid`: themed app-wide (`Controls/TreeDataGrid.axaml`), so no local theme include is needed. It has compact
   rows with a hover highlight, an accent selection and a 16 px indent per level. The Project Explorer and Problems panels use it.
+
+### Transparency
+
+With `General_TransparencyEffects` (on by default) the main window has the class `glass`. `Glass.axaml` then makes its
+menus, context menus, flyouts, drop-downs and tooltips translucent (`ThemeGlassBrush`) and blurs what is behind them
+with `BackdropEffect`. Nothing has to be set in views.
+
+- A backdrop effect only sees the content of its own window. Popups of the main window therefore use the overlay layer
+  instead of a native window, and cannot reach beyond the edges of the window.
+- Floating tool windows and dialogs don't have the class, their popups stay opaque.
+- Use `:is(Window).glass` in selectors. `Window.glass` does not match the main window, which is an `AdvancedWindow`.
+- For own floating surfaces put a `Border.glass-surface` into a `Border.overlay.glass-frame`. The outer border keeps the
+  shadow, the inner one is clipped to the rounded corners.
+- Popups of the code editor (completion, signature help, rename) call `EditorPopupHelper`. It also uses the overlay layer
+  on Wayland, where native popups that change while they are open are drawn stretched and at their previous place.
+- `CommandManagerPopup` shows the command palette inside of the window for the same reason.
 
 ### Flyouts
 

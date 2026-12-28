@@ -36,6 +36,8 @@
     <SolidColorBrush x:Key="ThemeForegroundLowBrush" Color="{StaticResource ThemeForegroundLowColor}" />
     <SolidColorBrush x:Key="ThemeEditorBrush" Color="{StaticResource ThemeEditorColor}" />
     <SolidColorBrush x:Key="ThemeElevatedBrush" Color="{StaticResource ThemeElevatedColor}" />
+    <!-- Elevated surface over a blurred backdrop, see Glass.axaml -->
+    <SolidColorBrush x:Key="ThemeGlassBrush" Color="#B0FFFFFF" />
 
     <!-- Secondary buttons are a raised surface (lighter than whatever they sit on) so they read the same size as the
          solid primary button -->

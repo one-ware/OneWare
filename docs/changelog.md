@@ -1,7 +1,7 @@
 ## 2027.1.0
 
 - OneWare Studio now uses calendar versioning (`YYYY.N.patch`)
-- Updated to .NET 11 and Avalonia 12, including the new window decorations
+- Updated to .NET 11 and Avalonia 12.2, including the new window decorations
 - Updated OpenCV to OpenCvSharp5 5.1
 - New compact window layout: title bar, menu and toolbar share one row, tool windows open and close from icons at the
   window edges, and the status bar shows the path of the open file. The previous layout is still available under
@@ -9,6 +9,9 @@
 - On Linux, windows now have the same title bar as on Windows instead of the one of the desktop environment. The
   previous title bar is still available under Settings > General > Appearance > Use System Title Bar
 - Added an experimental setting to use Wayland directly instead of XWayland (Settings > Experimental > Environment)
+- Menus, flyouts, tooltips, notifications and the command palette are translucent and blur what is behind them. This
+  can be turned off under Settings > General > Appearance > Transparency Effects
+- On Linux with X11, selecting text in the editor and clicking with the middle mouse button inserts it
 - New splash screen
 - Added a "System" theme that follows the operating system, and a selectable accent color
 - Extensions that use functions missing in this version are now detected before they are loaded, and the report
@@ -38,6 +41,8 @@
   overwrites an existing one
 - The constraint editor no longer switches to another board when the board of the project is missing
 - Fixed icons sometimes missing in the project explorer
+- The description next to the code completion list stays next to the selected entry, and the list no longer covers the
+  current line at the bottom of the window
 - Added an "Update Project" button next to the current Git branch, which pulls incoming commits and shows how many
   there are
 - Redesigned the notifications that slide in: compact cards with an icon for the type and a bar for the remaining

@@ -153,6 +153,9 @@
                 <Border Classes="card selected"><TextBlock Text="Selected card" /></Border>
                 <Border Classes="panel"><TextBlock Text="Panel" /></Border>
                 <Border Classes="inset" Padding="8"><TextBlock Text="Inset" /></Border>
+                <Border Classes="overlay glass-frame">
+                    <Border Classes="glass-surface" Padding="8"><TextBlock Text="Glass (translucent in windows with the class glass)" /></Border>
+                </Border>
                 <Border Classes="callout"><TextBlock Text="Info callout" /></Border>
                 <Border Classes="callout warning"><TextBlock Text="Warning callout" /></Border>
                 <Border Classes="callout error"><TextBlock Text="Error callout" /></Border>

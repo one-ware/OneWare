@@ -25,6 +25,19 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderLowBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusSmall}" />
         </Style>
+        <Style Selector="Border#Results">
+            <Setter Property="Background" Value="{DynamicResource ThemeControlLowBrush}" />
+        </Style>
+        <!-- The border and background come from the popup of the main window -->
+        <Style Selector="Border.command-palette Border#WindowBorder">
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector=":is(Window).glass Border.command-palette Border#Results">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector=":is(Window).glass Border.command-palette ListBox#ItemList">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
     </controls:FlexibleWindow.Styles>
     <Interaction.Behaviors>
         <behaviors:CommandOnKeyPressedBehavior TriggerKey="Escape" HandledEventsToo="True"
@@ -69,7 +82,7 @@
                                 </TextBox>
                             </DockPanel>
 
-                            <Border Background="{DynamicResource ThemeControlLowBrush}"
+                            <Border Name="Results"
                                     BorderThickness="0"
                                     CornerRadius="{x:Static helpers:PlatformHelper.WindowsCornerRadiusBottom}">
                                 <ListBox BorderThickness="0 1 0 0"

@@ -39,6 +39,15 @@
         <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusSmall}" />
     </Style>
 
+    <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter,
+                     ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.1" />
+            </Transitions>
+        </Setter>
+    </Style>
+
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter,
                      ToggleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightMidBrush}" />

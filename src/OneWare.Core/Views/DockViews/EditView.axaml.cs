@@ -200,6 +200,7 @@ public partial class EditView : UserControl
 
         CodeBox.AddHandler(PointerPressedEvent, PointerPressedBeforeCaretUpdate, RoutingStrategies.Tunnel);
         CodeBox.AddHandler(PointerPressedEvent, PointerPressedAfterCaretUpdate, RoutingStrategies.Bubble, true);
+        CodeBox.AddHandler(PointerReleasedEvent, PointerReleasedAfterSelection, RoutingStrategies.Bubble, true);
 
         CodeBox.SearchPanel.OnSearch += Search_Updated;
     }
@@ -218,6 +219,7 @@ public partial class EditView : UserControl
 
         CodeBox.RemoveHandler(PointerPressedEvent, PointerPressedBeforeCaretUpdate);
         CodeBox.RemoveHandler(PointerPressedEvent, PointerPressedAfterCaretUpdate);
+        CodeBox.RemoveHandler(PointerReleasedEvent, PointerReleasedAfterSelection);
 
         if (CodeBox.SearchPanel != null)
             CodeBox.SearchPanel.OnSearch -= Search_Updated;
@@ -358,6 +360,11 @@ public partial class EditView : UserControl
                 }
             }
         }
+    }
+
+    private void PointerReleasedAfterSelection(object? sender, PointerReleasedEventArgs e)
+    {
+        _ = PrimarySelection.HandlePointerReleasedAsync(CodeBox, e);
     }
 
     private async Task PointerPressedAfterCaretUpdateAsync(object? sender, PointerEventArgs e)

@@ -76,6 +76,19 @@
         </Setter>
     </Style>
 
+    <!-- Always in the overlay layer of windows with transparency effects, see EditorPopupHelper -->
+    <Style Selector=":is(Window).glass cc|CompletionList /template/ Border,
+                     :is(Window).glass cc|CompletionTipContentControl /template/ Border">
+        <Setter Property="Background" Value="{DynamicResource ThemeGlassBrush}" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BackdropEffect">
+            <BlurEffect Radius="24" />
+        </Setter>
+    </Style>
+    <Style Selector=":is(Window).glass cc|CompletionList /template/ cc|CompletionListBox">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
     <Style Selector="cc|CompletionList > ListBox">
         <Setter Property="Padding" Value="0" />
         <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderThickness}" />
@@ -102,7 +115,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderLowBrush}" />
         <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
-        <Setter Property="Padding" Value="0" />
+        <Setter Property="Padding" Value="5 2" />
         <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusSmall}" />
         <Setter Property="Template">
             <Setter.Value>

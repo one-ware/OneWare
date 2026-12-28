@@ -15,6 +15,7 @@ using OneWare.ApplicationCommands.ViewModels;
 using OneWare.ApplicationCommands.Views;
 using OneWare.Core.Services;
 using OneWare.Core.ViewModels.DockViews;
+using OneWare.Core.Views.Windows;
 using OneWare.Essentials.Commands;
 using OneWare.Essentials.Controls;
 using OneWare.Essentials.Extensions;
@@ -121,6 +122,8 @@ public class MainWindowViewModel : ObservableObject
 
         settingsService.GetSettingObservable<string>(ThemeManager.LayoutKey)
             .Subscribe(x => IsCompactLayout = x != ThemeManager.ClassicLayout);
+        settingsService.GetSettingObservable<bool>(ThemeManager.TransparencyKey)
+            .Subscribe(x => HasTransparencyEffects = x);
 
         MainMenu.WatchTreeChanges(AddMenuItem, (r, p) => RemoveMenuItem(r));
 
@@ -166,6 +169,15 @@ public class MainWindowViewModel : ObservableObject
                     if (quickOptions != null) TypeAssistanceQuickOptions.AddRange(quickOptions);
                 }).DisposeWith(_currentEditorSubscriptionDisposable);
         }
+    }
+
+    /// <summary>
+    ///     Popups of the main window are translucent and blur what is behind them.
+    /// </summary>
+    public bool HasTransparencyEffects
+    {
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -250,7 +262,8 @@ public class MainWindowViewModel : ObservableObject
             {
                 DataContext = manager
             };
-            _windowService.Show(_lastManagerWindow, logical as Window);
+            if (logical is Window window) CommandManagerPopup.Show(window, _lastManagerWindow);
+            else _windowService.Show(_lastManagerWindow, null);
         }
     }
 
