@@ -3,6 +3,6 @@
     <!-- Transitive dependency of System.IdentityModel.Tokens.Jwt; pinned to the version that fixes
          CVE-2026-128145 (GHSA-jhxf-6qff-p2jg). Remove once the JWT package depends on a fixed version. -->
     <ItemGroup>
-        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16"/>
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1"/>
     </ItemGroup>
 </Project>

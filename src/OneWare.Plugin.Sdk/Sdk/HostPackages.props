@@ -5,77 +5,77 @@
     -->
     <PropertyGroup>
         <!-- For Avalonia packages OneWare Studio does not ship, for example Avalonia.Headless.XUnit -->
-        <OneWareAvaloniaVersion>12.1.6</OneWareAvaloniaVersion>
+        <OneWareAvaloniaVersion>12.2.2</OneWareAvaloniaVersion>
     </PropertyGroup>
     <ItemGroup>
-        <OneWareHostPackage Include="Acornima" Version="1.7.0"/>
+        <OneWareHostPackage Include="Acornima" Version="1.9.3"/>
         <OneWareHostPackage Include="Asmichi.ChildProcess" Version="0.18.0"/>
         <OneWareHostPackage Include="Avalonia.Angle.Windows.Natives" Version="2.1.27548.20260419"/>
-        <OneWareHostPackage Include="Avalonia.BuildServices" Version="11.3.2"/>
-        <OneWareHostPackage Include="Avalonia.Controls.ColorPicker" Version="12.1.6"/>
+        <OneWareHostPackage Include="Avalonia.BuildServices" Version="12.0.0"/>
+        <OneWareHostPackage Include="Avalonia.Controls.ColorPicker" Version="12.2.2"/>
         <OneWareHostPackage Include="Avalonia.Controls.DataGrid" Version="12.1.2"/>
-        <OneWareHostPackage Include="Avalonia.Desktop" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Fonts.Inter" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.FreeDesktop.AtSpi" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.FreeDesktop" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.HarfBuzz" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Native" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Remote.Protocol" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Skia" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Themes.Simple" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Wayland" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.Win32" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia.X11" Version="12.1.6"/>
-        <OneWareHostPackage Include="Avalonia" Version="12.1.6"/>
+        <OneWareHostPackage Include="Avalonia.Desktop" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Fonts.Inter" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.FreeDesktop.AtSpi" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.FreeDesktop" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.HarfBuzz" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Native" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Remote.Protocol" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Skia" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Themes.Simple" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Wayland" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.Win32" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia.X11" Version="12.2.2"/>
+        <OneWareHostPackage Include="Avalonia" Version="12.2.2"/>
         <OneWareHostPackage Include="BitMiracle.LibTiff.NET" Version="2.4.660"/>
         <OneWareHostPackage Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
         <OneWareHostPackage Include="Devlooped.CredentialManager" Version="2.7.0"/>
         <OneWareHostPackage Include="DiffPlex" Version="1.9.0"/>
-        <OneWareHostPackage Include="Dock.Avalonia.Themes.Simple" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Avalonia" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Controls.DeferredContentControl" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Controls.ProportionalStackPanel" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Controls.Recycling.Model" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Controls.Recycling" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.MarkupExtension" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Model.Mvvm" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Model" Version="12.1.5"/>
-        <OneWareHostPackage Include="Dock.Settings" Version="12.1.5"/>
+        <OneWareHostPackage Include="Dock.Avalonia.Themes.Simple" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Avalonia" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Controls.DeferredContentControl" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Controls.ProportionalStackPanel" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Controls.Recycling.Model" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Controls.Recycling" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.MarkupExtension" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Model.Mvvm" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Model" Version="12.2.0"/>
+        <OneWareHostPackage Include="Dock.Settings" Version="12.2.0"/>
         <OneWareHostPackage Include="DotNetConfig" Version="1.2.0"/>
         <OneWareHostPackage Include="DynamicData" Version="9.5.0"/>
-        <OneWareHostPackage Include="ExCSS" Version="4.3.1"/>
+        <OneWareHostPackage Include="ExCSS" Version="4.3.2"/>
         <OneWareHostPackage Include="GitHub.Copilot.SDK" Version="1.0.34"/>
-        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.2.0"/>
-        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.macOS" Version="14.2.0"/>
+        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0"/>
+        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.macOS" Version="14.4.0"/>
         <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="8.3.1.3"/>
-        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.2.0"/>
-        <OneWareHostPackage Include="HarfBuzzSharp" Version="14.2.0"/>
-        <OneWareHostPackage Include="Jint" Version="4.16.4"/>
+        <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.4.0"/>
+        <OneWareHostPackage Include="HarfBuzzSharp" Version="14.4.0"/>
+        <OneWareHostPackage Include="Jint" Version="4.19.0"/>
         <OneWareHostPackage Include="LibGit2Sharp.NativeBinaries" Version="2.0.324"/>
         <OneWareHostPackage Include="LibGit2Sharp" Version="0.32.0"/>
         <OneWareHostPackage Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.2.0"/>
         <OneWareHostPackage Include="LiveChartsCore.SkiaSharpView" Version="2.2.0"/>
         <OneWareHostPackage Include="LiveChartsCore" Version="2.2.0"/>
-        <OneWareHostPackage Include="MicroCom.Runtime" Version="0.11.6"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.Connections.Abstractions" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.Http.Connections.Client" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.Http.Connections.Common" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Client.Core" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Common" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Protocols.Json" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.Bcl.Cryptography" Version="10.0.16"/>
-        <OneWareHostPackage Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1"/>
+        <OneWareHostPackage Include="MicroCom.Runtime" Version="0.11.7"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.Connections.Abstractions" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.Http.Connections.Client" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.Http.Connections.Common" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Client.Core" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Common" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.AspNetCore.SignalR.Protocols.Json" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.Bcl.Cryptography" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0"/>
         <OneWareHostPackage Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.9"/>
         <OneWareHostPackage Include="Microsoft.Extensions.Configuration" Version="10.0.9"/>
-        <OneWareHostPackage Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0"/>
-        <OneWareHostPackage Include="Microsoft.Extensions.Features" Version="10.0.13"/>
-        <OneWareHostPackage Include="Microsoft.Extensions.Logging" Version="11.0.0"/>
+        <OneWareHostPackage Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.Extensions.Features" Version="11.0.1"/>
+        <OneWareHostPackage Include="Microsoft.Extensions.Logging" Version="11.0.1"/>
         <OneWareHostPackage Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9"/>
-        <OneWareHostPackage Include="Microsoft.IdentityModel.Abstractions" Version="8.23.0"/>
-        <OneWareHostPackage Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0"/>
-        <OneWareHostPackage Include="Microsoft.IdentityModel.Logging" Version="8.23.0"/>
-        <OneWareHostPackage Include="Microsoft.IdentityModel.Tokens" Version="8.23.0"/>
+        <OneWareHostPackage Include="Microsoft.IdentityModel.Abstractions" Version="8.26.0"/>
+        <OneWareHostPackage Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0"/>
+        <OneWareHostPackage Include="Microsoft.IdentityModel.Logging" Version="8.26.0"/>
+        <OneWareHostPackage Include="Microsoft.IdentityModel.Tokens" Version="8.26.0"/>
         <OneWareHostPackage Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.28.0"/>
         <OneWareHostPackage Include="Microsoft.ML.OnnxRuntime" Version="1.28.0"/>
         <OneWareHostPackage Include="Microsoft.VisualStudio.Threading.Only" Version="17.13.61"/>
@@ -99,69 +99,69 @@
         <OneWareHostPackage Include="OneWare.OmniSharp.Extensions.LanguageProtocol" Version="1.0.2"/>
         <OneWareHostPackage Include="OneWare.OmniSharp.Extensions.LanguageServer.Shared" Version="1.0.2"/>
         <OneWareHostPackage Include="Onigwrap" Version="1.0.11"/>
-        <OneWareHostPackage Include="OpenCvSharp5.official.runtime.linux-arm64" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5.official.runtime.linux-x64" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5.runtime.osx.arm64" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5.runtime.osx.x64" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5.runtime.win-arm64" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5.runtime.win" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="OpenCvSharp5" Version="5.1.0.20261115"/>
-        <OneWareHostPackage Include="PanAndZoom" Version="12.1.1"/>
-        <OneWareHostPackage Include="RestSharp" Version="113.1.0"/>
-        <OneWareHostPackage Include="runtime.android-arm.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.android-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.android-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.android-x86.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-arm.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-bionic-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-bionic-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-musl-arm.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-musl-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-musl-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.linux-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.maccatalyst-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.maccatalyst-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.osx-arm64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="runtime.osx-x64.runtime.native.System.IO.Ports" Version="10.0.13"/>
-        <OneWareHostPackage Include="Serilog.Extensions.Logging" Version="10.0.0"/>
-        <OneWareHostPackage Include="Serilog.Sinks.Console" Version="6.1.1"/>
-        <OneWareHostPackage Include="Serilog.Sinks.File" Version="7.0.0"/>
-        <OneWareHostPackage Include="Serilog" Version="4.4.0"/>
-        <OneWareHostPackage Include="SharpCompress" Version="0.50.5"/>
-        <OneWareHostPackage Include="ShimSkiaSharp" Version="5.2.3"/>
+        <OneWareHostPackage Include="OpenCvSharp5.official.runtime.linux-arm64" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5.official.runtime.linux-x64" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5.runtime.osx.arm64" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5.runtime.osx.x64" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5.runtime.win-arm64" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5.runtime.win" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="OpenCvSharp5" Version="5.1.0.20261220"/>
+        <OneWareHostPackage Include="PanAndZoom" Version="12.2.0"/>
+        <OneWareHostPackage Include="RestSharp" Version="114.1.0"/>
+        <OneWareHostPackage Include="runtime.android-arm.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.android-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.android-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.android-x86.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-arm.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-bionic-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-bionic-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-musl-arm.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-musl-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-musl-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.linux-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.maccatalyst-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.maccatalyst-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.osx-arm64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="runtime.osx-x64.runtime.native.System.IO.Ports" Version="11.0.1"/>
+        <OneWareHostPackage Include="Serilog.Extensions.Logging" Version="11.0.1"/>
+        <OneWareHostPackage Include="Serilog.Sinks.Console" Version="6.1.2"/>
+        <OneWareHostPackage Include="Serilog.Sinks.File" Version="8.0.0"/>
+        <OneWareHostPackage Include="Serilog" Version="4.4.2"/>
+        <OneWareHostPackage Include="SharpCompress" Version="0.50.12"/>
+        <OneWareHostPackage Include="ShimSkiaSharp" Version="6.0.0"/>
         <OneWareHostPackage Include="SkiaSharp.HarfBuzz" Version="2.88.9"/>
-        <OneWareHostPackage Include="SkiaSharp.NativeAssets.Linux" Version="4.148.0"/>
-        <OneWareHostPackage Include="SkiaSharp.NativeAssets.macOS" Version="4.148.0"/>
+        <OneWareHostPackage Include="SkiaSharp.NativeAssets.Linux" Version="4.151.1"/>
+        <OneWareHostPackage Include="SkiaSharp.NativeAssets.macOS" Version="4.151.1"/>
         <OneWareHostPackage Include="SkiaSharp.NativeAssets.WebAssembly" Version="3.119.4"/>
-        <OneWareHostPackage Include="SkiaSharp.NativeAssets.Win32" Version="4.148.0"/>
-        <OneWareHostPackage Include="SkiaSharp" Version="4.148.0"/>
-        <OneWareHostPackage Include="Svg.Animation" Version="5.2.3"/>
-        <OneWareHostPackage Include="Svg.Controls.Skia.Avalonia" Version="12.0.0.17"/>
-        <OneWareHostPackage Include="Svg.Custom" Version="5.2.3"/>
-        <OneWareHostPackage Include="Svg.Model" Version="5.2.3"/>
-        <OneWareHostPackage Include="Svg.SceneGraph" Version="5.2.3"/>
-        <OneWareHostPackage Include="Svg.Skia" Version="5.2.3"/>
-        <OneWareHostPackage Include="System.CommandLine" Version="3.0.0-rc.1.26425.128"/>
-        <OneWareHostPackage Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0"/>
-        <OneWareHostPackage Include="System.IO.Ports" Version="10.0.13"/>
+        <OneWareHostPackage Include="SkiaSharp.NativeAssets.Win32" Version="4.151.1"/>
+        <OneWareHostPackage Include="SkiaSharp" Version="4.151.1"/>
+        <OneWareHostPackage Include="Svg.Animation" Version="6.0.0"/>
+        <OneWareHostPackage Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.2"/>
+        <OneWareHostPackage Include="Svg.Custom" Version="6.0.0"/>
+        <OneWareHostPackage Include="Svg.Model" Version="6.0.0"/>
+        <OneWareHostPackage Include="Svg.SceneGraph" Version="6.0.0"/>
+        <OneWareHostPackage Include="Svg.Skia" Version="6.0.0"/>
+        <OneWareHostPackage Include="System.CommandLine" Version="3.0.1"/>
+        <OneWareHostPackage Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0"/>
+        <OneWareHostPackage Include="System.IO.Ports" Version="11.0.1"/>
         <OneWareHostPackage Include="System.Numerics.Tensors" Version="9.0.0"/>
         <OneWareHostPackage Include="System.Reactive" Version="7.0.0"/>
         <OneWareHostPackage Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
         <OneWareHostPackage Include="TextMateSharp.Grammars" Version="2.0.4"/>
         <OneWareHostPackage Include="TextMateSharp" Version="2.0.4"/>
         <OneWareHostPackage Include="Tmds.DBus.Protocol" Version="0.94.1"/>
-        <OneWareHostPackage Include="TreeDataGrid.Core" Version="12.1.5"/>
-        <OneWareHostPackage Include="TreeDataGrid" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Animations" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Avalonia" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Custom" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.DragAndDrop" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Draggable" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Events" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Responsive" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactions" Version="12.1.5"/>
-        <OneWareHostPackage Include="Xaml.Behaviors.Interactivity" Version="12.1.5"/>
+        <OneWareHostPackage Include="TreeDataGrid.Core" Version="12.2.0"/>
+        <OneWareHostPackage Include="TreeDataGrid" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Animations" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Avalonia" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Custom" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.DragAndDrop" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Draggable" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Events" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions.Responsive" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactions" Version="12.2.0"/>
+        <OneWareHostPackage Include="Xaml.Behaviors.Interactivity" Version="12.2.0"/>
     </ItemGroup>
 </Project>

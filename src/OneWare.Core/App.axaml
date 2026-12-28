@@ -13,15 +13,17 @@
     </Application.Resources>
     
     <Application.Styles>
-        <SimpleTheme>
-            <SimpleTheme.Resources>
+        <SimpleTheme />
+        <!-- Not set as resources of SimpleTheme, that would replace its control themes -->
+        <Styles>
+            <Styles.Resources>
                 <ResourceDictionary>
                     <ResourceDictionary.MergedDictionaries>
                         <ResourceInclude Source="avares://OneWare.Core/Styles/Accents/Base.axaml" />
                     </ResourceDictionary.MergedDictionaries>
                 </ResourceDictionary>
-            </SimpleTheme.Resources>
-        </SimpleTheme>
+            </Styles.Resources>
+        </Styles>
         
         <DockSimpleTheme />
 
