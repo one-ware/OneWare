@@ -49,7 +49,7 @@
         <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="8.3.1.3"/>
         <OneWareHostPackage Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.2.0"/>
         <OneWareHostPackage Include="HarfBuzzSharp" Version="14.2.0"/>
-        <OneWareHostPackage Include="Jint" Version="4.16.2"/>
+        <OneWareHostPackage Include="Jint" Version="4.16.4"/>
         <OneWareHostPackage Include="LibGit2Sharp.NativeBinaries" Version="2.0.324"/>
         <OneWareHostPackage Include="LibGit2Sharp" Version="0.32.0"/>
         <OneWareHostPackage Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.2.0"/>
