@@ -18,6 +18,7 @@
 - Push can publish a branch to a selected remote. Upstream configuration is saved only after a successful push.
 - Remote deletion requires explicit confirmation; failed deletion keeps the local tracking reference.
 - Sync holds one operation lock across pull and push. A failed pull or merge conflict prevents the subsequent push.
+- **Update Project** next to the branch name (top bar and Source Control header) pulls the current branch and shows the number of incoming commits. It is hidden for branches without an upstream. Local edits that the incoming commits would overwrite are kept and nothing is merged.
 - Fetch and local polling use independent timers. Worktree scanning runs off the UI thread.
 - Background fetch does not open login dialogs or permanently disable itself after a network failure. Manual fetch can request authentication.
 - Clone checks its destination and offers to open the result as a folder project. Cancellation leaves downloaded files in place.

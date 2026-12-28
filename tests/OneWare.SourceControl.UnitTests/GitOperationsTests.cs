@@ -254,6 +254,23 @@ public sealed class GitOperationsTests : IDisposable
         Assert.Equal("refs/remotes/upstream/feature/nested/name", published.TrackedBranch.CanonicalName);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PatchIsEmptyForFileThatIsNotOnTheBranch(bool staged)
+    {
+        CommitFile("base.txt", "base\n");
+        var mainBranch = _repository.Head.FriendlyName;
+        Commands.Checkout(_repository, _repository.CreateBranch("reports"));
+        CommitFile("reports/report.md", "report\n");
+        Commands.Checkout(_repository, mainBranch);
+
+        // An open comparison of the file is reloaded when the branch changes
+        using var patch = GitOperations.GetPatch(_repository, "reports/report.md", 3, staged);
+
+        Assert.Empty(patch);
+    }
+
     [Fact]
     public void FailedPublishDoesNotSetUpstream()
     {

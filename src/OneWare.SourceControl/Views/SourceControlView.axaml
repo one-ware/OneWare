@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:libgit="clr-namespace:LibGit2Sharp;assembly=LibGit2Sharp"
              xmlns:models="clr-namespace:OneWare.SourceControl.Models"
+             xmlns:views="clr-namespace:OneWare.SourceControl.Views"
              xmlns:viewModels="clr-namespace:OneWare.SourceControl.ViewModels"
              xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
              xmlns:converters1="clr-namespace:OneWare.SourceControl.Converters"
@@ -190,7 +191,7 @@
                             </MenuItem.Icon>
                             <MenuItem Header="Sync" Command="{Binding SyncAsyncCommand}"
                                       ToolTip.Tip="Pulls and Pushes changes" />
-                            <MenuItem Header="Pull" Command="{Binding PullAsyncCommand}" />
+                            <MenuItem Header="Pull (Update Project)" Command="{Binding PullAsyncCommand}" />
                             <MenuItem Header="Push" Command="{Binding PushAsyncCommand}" />
                             <MenuItem Header="Fetch" Command="{Binding FetchAsyncCommand}" />
                         </MenuItem>
@@ -262,6 +263,7 @@
                         </MenuItem.Header>
                     </MenuItem>
                 </Menu>
+                <views:UpdateProjectButton VerticalAlignment="Center" />
             </DockPanel>
         </Border>
         

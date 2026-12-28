@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:viewModels="clr-namespace:OneWare.SourceControl.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="60" d:DesignHeight="24"
+             x:Class="OneWare.SourceControl.Views.UpdateProjectButton"
+             x:DataType="viewModels:SourceControlViewModel">
+
+    <!-- Next to the current branch, with the number of commits that can be pulled -->
+    <Button Name="UpdateButton" Padding="5 0" MinHeight="0" Height="{DynamicResource ThemeControlHeight}"
+            VerticalContentAlignment="Center"
+            Command="{Binding PullAsyncCommand}" ToolTip.Tip="Update Project (pull incoming commits)"
+            IsVisible="{Binding ActiveRepository.HasUpstream, FallbackValue={x:False}}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <PathIcon Classes="small" VerticalAlignment="Center" Data="{StaticResource Icon.DownloadTray}" />
+            <TextBlock Name="IncomingCount" VerticalAlignment="Center" Foreground="{DynamicResource ThemeAccentBrush}"
+                       Text="{Binding ActiveRepository.PullCommits, FallbackValue=0}"
+                       IsVisible="{Binding ActiveRepository.HasIncomingCommits, FallbackValue={x:False}}" />
+        </StackPanel>
+    </Button>
+</UserControl>

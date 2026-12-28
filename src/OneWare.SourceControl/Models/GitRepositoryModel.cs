@@ -54,7 +54,19 @@ public class GitRepositoryModel : ObservableObject, IDisposable
     public int PullCommits
     {
         get => _pullCommits;
-        set => SetProperty(ref _pullCommits, value);
+        set
+        {
+            if (SetProperty(ref _pullCommits, value)) OnPropertyChanged(nameof(HasIncomingCommits));
+        }
+    }
+
+    public bool HasIncomingCommits => PullCommits > 0;
+
+    /// <summary>Whether the current branch tracks a remote branch it can be updated from.</summary>
+    public bool HasUpstream
+    {
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     public int PushCommits
@@ -120,6 +132,8 @@ public class GitRepositoryModel : ObservableObject, IDisposable
             if (HeadBranch == null || HeadBranch.CanonicalName != snapshot.Head.CanonicalName ||
                 HeadBranch.Tip?.Sha != snapshot.Head.Tip?.Sha || HeadBranch.IsTracking != snapshot.Head.IsTracking)
                 HeadBranch = snapshot.Head;
+
+            HasUpstream = snapshot.Head.IsTracking;
 
             UpdateBranchMenu(sourceControlViewModel, snapshot.Branches);
 

@@ -123,6 +123,11 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             Icon = new IconModel("Entypo+.ArrowLongDown")
         });
 
+        applicationCommandService.RegisterCommand(new CommandApplicationCommand("Update Project", PullAsyncCommand)
+        {
+            Icon = new IconModel("Entypo+.ArrowLongDown")
+        });
+
         applicationCommandService.RegisterCommand(new CommandApplicationCommand("GIT Push", PushAsyncCommand)
         {
             Icon = new IconModel("Entypo+.ArrowLongUp")
@@ -651,7 +656,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         if (remoteName == null) return false;
 
         var head = await Task.Run(() => GitOperations.PublishBranch(repository, remoteName, CreatePushOptions()));
-        _windowService.ShowNotification("Git Info", $"Branch {head.FriendlyName} published successfully!", NotificationType.Success);
+        _windowService.ShowNotification("Git", $"Branch {head.FriendlyName} published successfully!", NotificationType.Success);
         return true;
     }
 
@@ -723,7 +728,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (repository.Index.Conflicts.Any() || repository.Info.CurrentOperation != CurrentOperation.None)
         {
-            _windowService.ShowNotification("Git Warning", "Finish the current merge or resolve conflicts before pulling or merging.", NotificationType.Warning);
+            _windowService.ShowNotification("Git", "Finish the current merge or resolve conflicts before pulling or merging.", NotificationType.Warning);
             return false;
         }
         return true;
@@ -733,7 +738,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (repository.Info.IsHeadDetached || repository.Head.Tip == null)
         {
-            _windowService.ShowNotification("Git Warning", "Check out a branch with at least one commit before pushing.", NotificationType.Warning);
+            _windowService.ShowNotification("Git", "Check out a branch with at least one commit before pushing.", NotificationType.Warning);
             return false;
         }
         return true;
@@ -746,7 +751,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         if (!CanIntegrate(repository)) return null;
         if (!repository.Head.IsTracking)
         {
-            _windowService.ShowNotification("Git Info", "This branch has no upstream. Publish it with Push, or check out a remote branch.");
+            _windowService.ShowNotification("Git", "This branch has no upstream. Publish it with Push, or check out a remote branch.");
             return null;
         }
         var signature = await GetSignatureAsync(repository);
@@ -760,6 +765,14 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             PublishMergeResult(result);
             return result;
         }
+        catch (CheckoutConflictException)
+        {
+            // Nothing was changed. The commits are fetched, so the next attempt only has to merge them.
+            _windowService.ShowNotification("Git",
+                "The incoming commits change files you have edited. Commit or discard your changes, then update again.",
+                NotificationType.Warning);
+            return null;
+        }
         finally
         {
             _applicationStateService.RemoveState(state);
@@ -771,17 +784,22 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         switch (result.Status)
         {
             case MergeStatus.Conflicts:
-                _windowService.ShowNotification("Git Warning",
+                _windowService.ShowNotification("Git",
                     "There are merge conflicts. Resolve them before committing.", NotificationType.Warning);
                 _mainDockService.Show(this);
                 break;
 
             case MergeStatus.UpToDate:
-                _windowService.ShowNotification("Git Info", "Repository up to date");
+                _windowService.ShowNotification("Git", "Repository up to date");
                 break;
 
             case MergeStatus.FastForward:
-                _windowService.ShowNotification("Git Info", "Pulled changes fast forward",
+                _windowService.ShowNotification("Git", "Pulled changes fast forward",
+                    NotificationType.Success);
+                break;
+
+            case MergeStatus.NonFastForward:
+                _windowService.ShowNotification("Git", "Merged the incoming changes",
                     NotificationType.Success);
                 break;
         }
@@ -802,7 +820,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         try
         {
             await Task.Run(() => GitOperations.PushHead(repository, CreatePushOptions()));
-            _windowService.ShowNotification("Git Info", $"Pushed successfully to {repository.Head.FriendlyName}",
+            _windowService.ShowNotification("Git", $"Pushed successfully to {repository.Head.FriendlyName}",
                 NotificationType.Success);
         }
         finally
@@ -905,7 +923,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             {
                 if (repository.Head.Tip == null)
                 {
-                    _windowService.ShowNotification("Git Info", "There is no commit to reset to. Unstage or discard individual files instead.");
+                    _windowService.ShowNotification("Git", "There is no commit to reset to. Unstage or discard individual files instead.");
                     return;
                 }
                 if (await _windowService.ShowYesNoAsync("Discard All Changes",
@@ -936,7 +954,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             var relativePath = GitOperations.GetRelativePath(repository, path);
             if (repository.Head.Tip?[relativePath]?.Target is not Blob blob)
             {
-                _windowService.ShowNotification("Git Info", "This file does not exist in HEAD.");
+                _windowService.ShowNotification("Git", "This file does not exist in HEAD.");
                 return;
             }
             // A snapshot must never reuse (and overwrite) an open working-tree editor.
@@ -1102,7 +1120,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
             if (!found)
             {
-                _windowService.ShowNotification("Git Info", "This file does not exist in the selected commit.");
+                _windowService.ShowNotification("Git", "This file does not exist in the selected commit.");
                 return;
             }
 

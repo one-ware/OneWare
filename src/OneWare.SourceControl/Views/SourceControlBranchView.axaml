@@ -3,23 +3,27 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewModels="clr-namespace:OneWare.SourceControl.ViewModels"
+             xmlns:views="clr-namespace:OneWare.SourceControl.Views"
              mc:Ignorable="d" d:DesignWidth="150" d:DesignHeight="30"
              x:Class="OneWare.SourceControl.Views.SourceControlBranchView"
              x:DataType="viewModels:SourceControlViewModel">
 
     <!-- Current branch in the top bar of the compact window layout, opens the list of branches -->
-    <Menu Classes="BindMenu" ToolTip.Tip="Current branch"
-          IsVisible="{Binding ActiveRepository.HeadBranch, FallbackValue={x:False}, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <MenuItem ItemsSource="{Binding ActiveRepository.AvailableBranchesMenu}">
-            <MenuItem.Header>
-                <StackPanel Orientation="Horizontal" Spacing="6" Height="24">
-                    <PathIcon Width="14" Height="14" VerticalAlignment="Center" Data="{StaticResource Icon.GitBranch}" />
-                    <TextBlock MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               Text="{Binding ActiveRepository.HeadBranch.FriendlyName, FallbackValue=''}" />
-                    <PathIcon Classes="muted" Width="9" Height="9" VerticalAlignment="Center"
-                              Data="{StaticResource Icon.ChevronDown}" />
-                </StackPanel>
-            </MenuItem.Header>
-        </MenuItem>
-    </Menu>
+    <StackPanel Orientation="Horizontal">
+        <Menu Classes="BindMenu" ToolTip.Tip="Current branch"
+              IsVisible="{Binding ActiveRepository.HeadBranch, FallbackValue={x:False}, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <MenuItem ItemsSource="{Binding ActiveRepository.AvailableBranchesMenu}">
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Height="24">
+                        <PathIcon Width="14" Height="14" VerticalAlignment="Center" Data="{StaticResource Icon.GitBranch}" />
+                        <TextBlock MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Text="{Binding ActiveRepository.HeadBranch.FriendlyName, FallbackValue=''}" />
+                        <PathIcon Classes="muted" Width="9" Height="9" VerticalAlignment="Center"
+                                  Data="{StaticResource Icon.ChevronDown}" />
+                    </StackPanel>
+                </MenuItem.Header>
+            </MenuItem>
+        </Menu>
+        <views:UpdateProjectButton />
+    </StackPanel>
 </UserControl>

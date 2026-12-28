@@ -1,4 +1,5 @@
 using AvaloniaEdit.Document;
+using Avalonia.Headless.XUnit;
 using Xunit;
 
 namespace OneWare.SourceControl.UnitTests;
@@ -7,7 +8,7 @@ public class MergeServiceTests
 {
     private const string Conflict = "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n";
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData(MergeMode.KeepCurrent, "a\nours\nb\n")]
     [InlineData(MergeMode.KeepIncoming, "a\ntheirs\nb\n")]
     [InlineData(MergeMode.KeepBoth, "a\nours\ntheirs\nb\n")]
@@ -17,7 +18,7 @@ public class MergeServiceTests
         Assert.Equal(expected.Replace("\n", "\r\n"), Merge($"a\n{Conflict}b\n".Replace("\n", "\r\n"), mode));
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData(MergeMode.KeepCurrent, "ours\n")]
     [InlineData(MergeMode.KeepIncoming, "theirs\n")]
     [InlineData(MergeMode.KeepBoth, "ours\ntheirs\n")]
@@ -27,13 +28,13 @@ public class MergeServiceTests
         Assert.Equal(expected, Merge(Conflict.TrimEnd('\n'), mode));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void MergesSeveralConflicts()
     {
         Assert.Equal("ours\nx\nours\n", Merge($"{Conflict}x\n{Conflict}", MergeMode.KeepCurrent));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void DropsCommonVersionAndEmptySides()
     {
         const string text = "<<<<<<< HEAD\nours\n||||||| 123\nbase\n=======\n>>>>>>> branch\n";
@@ -43,7 +44,7 @@ public class MergeServiceTests
         Assert.Equal("ours\n", Merge(text, MergeMode.KeepBoth));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void IgnoresMarkersInsideOfLines()
     {
         Assert.Empty(MergeService.GetMerges(new TextDocument(

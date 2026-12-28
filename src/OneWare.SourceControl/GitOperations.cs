@@ -203,10 +203,12 @@ public static class GitOperations
     {
         var paths = new[] { GetRelativePath(repository, path) };
         var options = new CompareOptions { ContextLines = contextLines };
+        // The file may be gone, for example on another branch. That is a file without changes, not an error.
+        var explicitPaths = new ExplicitPathsOptions { ShouldFailOnUnmatchedPath = false };
         return staged
             ? repository.Diff.Compare<Patch>(repository.Head.Tip?.Tree, DiffTargets.Index, paths,
-                new ExplicitPathsOptions(), options)
-            : repository.Diff.Compare<Patch>(paths, true, new ExplicitPathsOptions(), options);
+                explicitPaths, options)
+            : repository.Diff.Compare<Patch>(paths, true, explicitPaths, options);
     }
 
     public sealed record CommitChange(string Path, string OldPath, ChangeKind Status);
