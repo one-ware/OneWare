@@ -3,10 +3,46 @@
 - OneWare Studio now uses calendar versioning (`YYYY.N.patch`)
 - Updated to .NET 11 and Avalonia 12, including the new window decorations
 - Updated OpenCV to OpenCvSharp5 5.1
+- New compact window layout: title bar, menu and toolbar share one row, tool windows open and close from icons at the
+  window edges, and the status bar shows the path of the open file. The previous layout is still available under
+  Settings > General > Appearance > Window Layout ("Classic")
+- New splash screen
+- Added a "System" theme that follows the operating system, and a selectable accent color
+- Extensions that use functions missing in this version are now detected before they are loaded, and the report
+  lists what is missing
 - Extensions now ship an `oneware-plugin.json` manifest instead of `compatibility.txt`. Extensions built for 1.x
   are not loaded and need an update for 2027.1
 - Extensions built for a 2027 release keep working on all later 2027 releases
 - Removed APIs that were marked obsolete in 1.x. See the plugin migration guide in `docs/PluginDevelopment.md`
+- The project explorer shows hidden files such as `.gitignore` dimmed, and a button next to the search box hides
+  them. Files of version control systems and the operating system (`.git`, `.DS_Store`, `Thumbs.db`) never show up
+- The project explorer no longer opens folders by itself when files change on disk, and open tabs follow renamed
+  files and folders
+- Files with unsaved changes are no longer reloaded silently when another program changes them, OneWare asks first
+- Files keep their encoding when they are saved, including files that are not UTF-8
+- Find and replace now uses the text of open files with unsaved changes, updates when a search option changes and
+  no longer blocks the window in large projects
+- Package updates only replace the installed version once the new one is downloaded, and failed downloads leave
+  nothing behind
+- Project files with errors are no longer replaced by an empty project, and creating an FPGA project no longer
+  overwrites an existing one
+- The constraint editor no longer switches to another board when the board of the project is missing
+- Fixed a crash at startup when a recent project has a very long name
+- Fixed changes in large files not being marked as unsaved
+- Fixed removed keyboard shortcuts coming back after a restart
+- Fixed backups of unsaved files not being offered after a crash in some cases
+- Fixed "Discard", "Stage" and "Unstage" also affecting other files when a file name contains `[`, `*` or `?`
+- Fixed accepting merge conflicts removing characters around the conflict, and conflicts in the first line being
+  ignored
+- Fixed "Stage All" and "Commit All" failing when the project contains another Git repository, and "Discard" failing
+  while there are merge conflicts
+- Fixed empty comparisons for files with a single line
+- Fixed a crash on Linux and macOS when a push is rejected
+- Fixed shells continuing to run on Linux and macOS after their terminal was closed
+- Fixed the serial monitor crashing when a device is unplugged, and its command history
+- Fixed pausing a program in the debugger on Windows, breakpoints that were removed while the program runs, and GDB
+  continuing to run after closing the Studio
+- Improved performance of the output with a large amount of text
 
 ## 1.0.48
 

@@ -137,16 +137,16 @@ public abstract class SerialMonitorBaseViewModel : OutputBaseViewModel
 
         ClosePort();
 
-        var port = new SerialPort(SelectedSerialPort, SelectedBaudRate > 0 ? SelectedBaudRate : 9600,
-            Parity.None, 8, StopBits.One);
-        port.DataReceived += TextReceived;
-        port.ErrorReceived += ErrorReceived;
-        port.ReadBufferSize = 64000000;
-        port.Encoding = Encoding.GetEncoding("ISO-8859-1");
-        _currentPort = port;
-
         try
         {
+            var port = new SerialPort(SelectedSerialPort, SelectedBaudRate > 0 ? SelectedBaudRate : 9600,
+                Parity.None, 8, StopBits.One);
+            port.DataReceived += TextReceived;
+            port.ErrorReceived += ErrorReceived;
+            port.ReadBufferSize = 64000000;
+            port.Encoding = Encoding.GetEncoding("ISO-8859-1");
+            _currentPort = port;
+
             port.Open();
             WriteLine($"Connected to {port.PortName} at {port.BaudRate} baud", GetThemeBrush("SuccessBrush"));
             IsConnected = true;
@@ -263,53 +263,59 @@ public abstract class SerialMonitorBaseViewModel : OutputBaseViewModel
     private static IBrush? GetThemeBrush(string key)
     {
         var app = Avalonia.Application.Current;
-        return app?.FindResource(app.RequestedThemeVariant, key) as IBrush;
+        return app?.FindResource(app.ActualThemeVariant, key) as IBrush;
     }
 
     public void TextReceived(object? sender, SerialDataReceivedEventArgs e)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (SelectedLineEncoding == "ASCII")
-            {
-                var existing = _currentPort?.ReadExisting();
-                if (existing != null) Write(existing);
-            }
-            else
-            {
-                var existing = "";
-                while (_currentPort != null && _currentPort.BytesToRead > 0)
-                {
-                    var r = _currentPort.ReadByte();
-                    if (SelectedLineEncoding == "Byte") existing += r + " ";
-                    else existing += r.ToString("X2") + " ";
-
-                    if (_byteCount < 31)
-                    {
-                        if (_byteCount % 8 == 7) existing += "  ";
-                        _byteCount++;
-                    }
-                    else
-                    {
-                        _byteCount = 0;
-                        existing += '\n';
-                    }
-                }
-
-                Write(existing);
-            }
-        });
+        Dispatcher.UIThread.Post(() => ReadReceived(sender as SerialPort));
     }
 
     public void ErrorReceived(object? sender, SerialErrorReceivedEventArgs args)
     {
+        Dispatcher.UIThread.Post(() => ReadReceived(sender as SerialPort));
+    }
+
+    private void ReadReceived(SerialPort? port)
+    {
+        // The port may have been closed or switched before this runs
+        if (port == null || port != _currentPort) return;
+
         try
         {
-            Write(_currentPort?.ReadExisting() ?? "");
+            if (!port.IsOpen) throw new IOException("The device was removed.");
+
+            if (SelectedLineEncoding == "ASCII")
+            {
+                Write(port.ReadExisting());
+                return;
+            }
+
+            var text = new StringBuilder();
+            while (port.BytesToRead > 0)
+            {
+                var value = port.ReadByte();
+                text.Append(SelectedLineEncoding == "Byte" ? value.ToString() : value.ToString("X2")).Append(' ');
+
+                if (_byteCount < 31)
+                {
+                    if (_byteCount % 8 == 7) text.Append("  ");
+                    _byteCount++;
+                }
+                else
+                {
+                    _byteCount = 0;
+                    text.Append('\n');
+                }
+            }
+
+            Write(text.ToString());
         }
         catch (Exception e)
         {
-            WriteLine(e.Message, GetThemeBrush("ErrorBrush"));
+            // For example when the device was unplugged
+            WriteLine("Connection lost: " + e.Message, GetThemeBrush("ErrorBrush"));
+            ClosePort();
         }
     }
 

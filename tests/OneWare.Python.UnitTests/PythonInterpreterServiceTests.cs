@@ -95,7 +95,7 @@ public sealed class PythonInterpreterServiceTests
         using var fixture = new InterpreterFixture(windows);
         var firstDirectory = Path.Combine(fixture.Root, "bin1");
         var secondDirectory = Path.Combine(fixture.Root, "bin2");
-        fixture.Environment["PATH"] = string.Join(windows ? ';' : ':', firstDirectory, secondDirectory);
+        fixture.Environment["PATH"] = string.Join(Path.PathSeparator, firstDirectory, secondDirectory);
         fixture.Executables.Add(Path.Combine(firstDirectory, other));
         var preferredPath = Path.Combine(secondDirectory, preferred);
         fixture.Executables.Add(preferredPath);
@@ -265,9 +265,9 @@ public sealed class PythonInterpreterServiceTests
     public async Task DiscoveryAndPathInspectionAreBounded()
     {
         using var fixture = new InterpreterFixture();
-        fixture.Environment["PATH"] = string.Join(':', Enumerable.Range(0, 1000)
+        fixture.Environment["PATH"] = string.Join(Path.PathSeparator, Enumerable.Range(0, 1000)
             .Select(x => Path.Combine(fixture.Root, $"bin{x}")));
-        foreach (var directory in fixture.Environment["PATH"]!.Split(':'))
+        foreach (var directory in fixture.Environment["PATH"]!.Split(Path.PathSeparator))
             fixture.Executables.Add(Path.Combine(directory, "python3"));
         Assert.Equal(32, (await fixture.Service.DiscoverCandidatesAsync(fixture.Workspace)).Count);
 
@@ -356,7 +356,7 @@ public sealed class PythonInterpreterServiceTests
 
         public string AddExecutable(string relativePath)
         {
-            var path = Path.Combine(Root, relativePath);
+            var path = Path.GetFullPath(Path.Combine(Root, relativePath));
             Executables.Add(path);
             return path;
         }

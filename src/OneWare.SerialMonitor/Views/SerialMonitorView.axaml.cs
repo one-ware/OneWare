@@ -17,8 +17,13 @@ public partial class SerialMonitorView : OutputBaseView
             {
                 if (args.Key == Key.Up) vm.InsertUp();
                 else if (args.Key == Key.Down) vm.InsertDown();
+                else return;
+
+                CommandBox.CaretIndex = CommandBox.Text?.Length ?? 0;
+                args.Handled = true;
             }
-        }, RoutingStrategies.Direct);
+            // Before the text box, which uses the arrow keys itself
+        }, RoutingStrategies.Tunnel);
 
         FindButton.Click += (_, _) =>
         {

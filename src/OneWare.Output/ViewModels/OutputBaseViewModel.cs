@@ -112,10 +112,10 @@ public abstract class OutputBaseViewModel : ExtendedTool
 
         if (OutputDocument.TextLength > Maxoutputlength)
         {
-            var removeLines = OutputDocument.Text[..(OutputDocument.TextLength - Maxoutputlength)]
-                .Split('\n').Length - 1;
-            for (var i = 0; i < removeLines; i++) LineContexts.RemoveAt(0);
-            OutputDocument.Remove(0, OutputDocument.TextLength - Maxoutputlength);
+            // Remove whole lines and more than needed, so this does not happen for every new line
+            var firstLine = OutputDocument.GetLineByOffset(OutputDocument.TextLength - Maxoutputlength / 10 * 9);
+            for (var i = Math.Min(firstLine.LineNumber - 1, LineContexts.Count); i > 0; i--) LineContexts.RemoveAt(0);
+            OutputDocument.Remove(0, firstLine.Offset);
         }
 
         OutputDocument.EndUpdate();

@@ -190,10 +190,10 @@ public class CompareGitViewModel : Document, IWaitForContent
         if (!_closed) Chunks = result;
     }
 
-    private static List<ComparisonControlSection> ResolveDiffSections(IEnumerable<string> hunkElements)
+    internal static List<ComparisonControlSection> ResolveDiffSections(IEnumerable<string> hunkElements)
     {
         var regex = new Regex(
-            @"\-(?<leftStart>\d{1,})(\,(?<leftCount>\d{1,})){0,1}\s\+(?<rightStart>\d{1,})(\,(?<rightCount>\d{1,}){0,1})",
+            @"\-(?<leftStart>\d{1,})(\,(?<leftCount>\d{1,})){0,1}\s\+(?<rightStart>\d{1,})(\,(?<rightCount>\d{1,})){0,1}",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         var diffContents = hunkElements.Where(x => !x.StartsWith(@"\ No newline at end of file")).ToList();

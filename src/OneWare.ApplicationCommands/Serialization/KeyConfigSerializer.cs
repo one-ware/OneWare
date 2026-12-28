@@ -19,8 +19,10 @@ public static class KeyConfigSerializer
 
     public static void SaveHotkeys(string path, IList<IApplicationCommand> commands)
     {
-        var ser = commands.Where(x => x.ActiveGesture != null && x.ActiveGesture != x.DefaultGesture)
-            .Select(x => new KeyConfigItem(x.Name, x.ActiveGesture!.Key, x.ActiveGesture.KeyModifiers))
+        var ser = commands.Where(x => x.ActiveGesture != x.DefaultGesture)
+            // Key.None stands for a default shortcut that the user removed
+            .Select(x => new KeyConfigItem(x.Name, x.ActiveGesture?.Key ?? Key.None,
+                x.ActiveGesture?.KeyModifiers ?? KeyModifiers.None))
             .ToArray();
 
         try
@@ -51,7 +53,10 @@ public static class KeyConfigSerializer
             {
                 var selected = commands.FirstOrDefault(x => x.Name == hotkey.Command)
                                ?? FindLegacyCommand(commands, hotkeys, hotkey.Command);
-                if (selected != null) selected.ActiveGesture = new KeyGesture(hotkey.Key, hotkey.KeyModifiers);
+                if (selected != null)
+                    selected.ActiveGesture = hotkey.Key == Key.None
+                        ? null
+                        : new KeyGesture(hotkey.Key, hotkey.KeyModifiers);
             }
         }
         catch (Exception e)

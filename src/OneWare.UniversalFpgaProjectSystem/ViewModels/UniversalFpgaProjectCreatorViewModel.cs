@@ -114,7 +114,14 @@ public class UniversalFpgaProjectCreatorViewModel : FlexibleWindowViewModelBase
             }
 
             var projectFile = Path.Combine(folder, name + UniversalFpgaProjectRoot.ProjectFileExtension);
-            
+
+            if (File.Exists(projectFile))
+            {
+                _logger.Error($"The project {Path.GetFileName(projectFile)} already exists in this folder!", null, true,
+                    true, window.Host);
+                return;
+            }
+
             var root = new UniversalFpgaProjectRoot(projectFile);
             root.Properties.AddToStringArray("include", ["*.vhd", "*.vhdl", "*.v", "*.vcd", "vhdl_ls.toml"]);
             root.Properties.AddToStringArray("exclude", ["build"]);

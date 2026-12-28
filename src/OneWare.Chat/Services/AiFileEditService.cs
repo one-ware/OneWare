@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using OneWare.Chat.ViewModels;
 using Avalonia.Controls.Notifications;
 using OneWare.Essentials.Enums;
+using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
 
@@ -52,7 +53,7 @@ public class AiFileEditService(IMainDockService mainDockService, ISettingsServic
         var openEditTab = mainDockService.OpenFiles.FirstOrDefault(x => x.Value.FullPath == filePath).Value as IEditor;
 
         if (startLine is null && lineCount is null)
-            return openEditTab?.CurrentDocument.Text ?? (File.Exists(filePath) ? await File.ReadAllTextAsync(filePath) : null);
+            return openEditTab?.CurrentDocument.Text ?? (File.Exists(filePath) ? (await TextFile.ReadAsync(filePath)).Text : null);
 
         if (startLine is null || startLine < 1)
             return null;
@@ -103,7 +104,11 @@ public class AiFileEditService(IMainDockService mainDockService, ISettingsServic
             {
                 var openEditTab = mainDockService.OpenFiles.FirstOrDefault(x => x.Value.FullPath == filePath).Value as IEditor;
                 original = openEditTab?.CurrentDocument.Text ??
-                           (File.Exists(filePath) ? await File.ReadAllTextAsync(filePath) : string.Empty);
+                           (File.Exists(filePath) ? (await TextFile.ReadAsync(filePath)).Text : string.Empty);
+
+                // The edit starts from the unsaved text, so save it first. Otherwise the editor would see a change
+                // of another program that conflicts with it.
+                if (openEditTab is { IsDirty: true }) await openEditTab.SaveAsync();
             }
 
             openTab = new AiEditViewModel(filePath, original) { OwnerId = ownerId };
@@ -210,7 +215,8 @@ public class AiFileEditService(IMainDockService mainDockService, ISettingsServic
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(filePath))!;
         var tempPath = Path.Combine(directory, $".{Path.GetFileName(filePath)}.{Guid.NewGuid():N}.tmp");
-        var bytes = new UTF8Encoding(false).GetBytes(content);
+        var encoding = File.Exists(filePath) ? (await TextFile.ReadAsync(filePath)).Encoding : null;
+        var bytes = TextFile.Encode(content, encoding ?? TextFile.DefaultEncoding);
 
         try
         {
@@ -324,7 +330,7 @@ public class AiFileEditService(IMainDockService mainDockService, ISettingsServic
     private static async Task<string> ReadFromFileAsync(string filePath, int startLine, int? lineCount)
     {
         var builder = new StringBuilder();
-        using var reader = new StreamReader(filePath);
+        using var reader = new StringReader((await TextFile.ReadAsync(filePath)).Text);
 
         var currentLine = 1;
         var endLineExclusive = lineCount is null ? int.MaxValue : startLine + lineCount.Value;

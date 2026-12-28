@@ -249,7 +249,7 @@ public sealed class PythonInterpreterService : IDisposable
     {
         var names = _isWindows ? new[] { "python.exe", "python3.exe" } : new[] { "python3", "python" };
         var directories = (_getEnvironmentVariable("PATH") ?? "")
-            .Split(_isWindows ? ';' : ':')
+            .Split(Path.PathSeparator)
             .Take(MaximumPathDirectories).Select(x => x.Trim().Trim('"'))
             .Where(Path.IsPathFullyQualified).Distinct(_pathComparer).ToArray();
         foreach (var name in names)

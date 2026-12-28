@@ -45,7 +45,7 @@ public class GdbSessionLauncher(ILogger logger, ISettingsService settingsService
         // That does not apply to an attached target: there GDB interrupts through a
         // 0x03 byte on the connection to the stub, not through a signal to a process.
         // That is platform independent and always reaches the same receiver - unlike
-        // the Ctrl+C from GdbHelper.SendCtrlC, which only sometimes arrives when sent from
+        // the Ctrl+C from GdbHelper.Interrupt, which only sometimes arrives when sent from
         // an application without its own console. As a side effect the console then also
         // accepts commands while running, instead of rejecting them with a message.
         var asyncMode = !string.IsNullOrWhiteSpace(launchRequest.RemoteEndpoint)

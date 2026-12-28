@@ -120,12 +120,12 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
         applicationCommandService.RegisterCommand(new CommandApplicationCommand("GIT Pull", PullAsyncCommand)
         {
-            Icon = new IconModel("Entypo+.ArrowLongDownWhite")
+            Icon = new IconModel("Entypo+.ArrowLongDown")
         });
 
         applicationCommandService.RegisterCommand(new CommandApplicationCommand("GIT Push", PushAsyncCommand)
         {
-            Icon = new IconModel("Entypo+.ArrowLongUpWhite")
+            Icon = new IconModel("Entypo+.ArrowLongUp")
         });
 
         applicationCommandService.RegisterCommand(
@@ -801,7 +801,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         var state = _applicationStateService.AddState("Pushing to " + repository.Head.RemoteName, AppState.Loading);
         try
         {
-            await Task.Run(() => repository.Network.Push(repository.Head, CreatePushOptions()));
+            await Task.Run(() => GitOperations.PushHead(repository, CreatePushOptions()));
             _windowService.ShowNotification("Git Info", $"Pushed successfully to {repository.Head.FriendlyName}",
                 NotificationType.Success);
         }
@@ -845,8 +845,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
     private PushOptions CreatePushOptions() => new()
     {
-        CredentialsProvider = (url, username, types) => GetCredentialsAsync(url, username, types).GetAwaiter().GetResult(),
-        OnPushStatusError = error => throw new InvalidOperationException($"Push rejected for {error.Reference}: {error.Message}")
+        CredentialsProvider = (url, username, types) => GetCredentialsAsync(url, username, types).GetAwaiter().GetResult()
     };
 
     #endregion
@@ -856,7 +855,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     private void StageAll()
     {
         if (!CanUseRepository()) return;
-        _ = RunRepositoryOperationAsync(repository => Task.Run(() => Commands.Stage(repository, "*")));
+        _ = RunRepositoryOperationAsync(repository => Task.Run(() => GitOperations.StageAll(repository)));
     }
 
     private void UnStageAll()
@@ -869,14 +868,14 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (!CanUseRepository() || string.IsNullOrWhiteSpace(path)) return;
         _ = RunRepositoryOperationAsync(repository => Task.Run(() =>
-            Commands.Stage(repository, GitOperations.GetRelativePath(repository, path))));
+            GitOperations.StageFile(repository, path)));
     }
 
     public void UnStage(string? path)
     {
         if (!CanUseRepository() || string.IsNullOrWhiteSpace(path)) return;
         _ = RunRepositoryOperationAsync(repository => Task.Run(() =>
-            Commands.Unstage(repository, GitOperations.GetRelativePath(repository, path))));
+            GitOperations.UnstageFile(repository, path)));
     }
 
     public Task DiscardAsync(string path)
@@ -1134,7 +1133,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
                 : Path.Combine(repository.Info.WorkingDirectory, path.Replace('/', Path.DirectorySeparatorChar));
 
             var openTab = _mainDockService.SearchView<CompareGitViewModel>()
-                .FirstOrDefault(x => x.FullPath == fullPath && x.IsStaged == staged);
+                .FirstOrDefault(x => x.CommitSha == null && x.FullPath == fullPath && x.IsStaged == staged);
             openTab ??= ContainerLocator.Container.Resolve<CompareGitViewModel>((typeof(string), fullPath));
 
             openTab.RepositoryPath = repositoryPath;

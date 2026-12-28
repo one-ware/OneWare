@@ -24,7 +24,12 @@ public class BackupService
     private readonly ISettingsService _settingsService;
     private readonly IWindowService _windowService;
 
+    private static readonly TimeSpan MaxBackupAge = TimeSpan.FromDays(30);
+
     private List<BackupFile> _backups = new();
+
+    // Backups of a previous session that did not close cleanly. They are kept until their file is opened again.
+    private readonly HashSet<BackupFile> _recovered = new();
 
     private DispatcherTimer? _timer;
 
@@ -68,7 +73,10 @@ public class BackupService
                 using var stream = File.OpenRead(_backupRegistryFile);
                 var backups = JsonSerializer.Deserialize<BackupFile[]>(stream);
 
-                if (backups != null) _backups = backups.ToList();
+                if (backups != null)
+                    _backups = backups.Where(x => File.Exists(x.BackupPath) &&
+                                                  DateTime.Now - x.SaveTime < MaxBackupAge).ToList();
+                _recovered.UnionWith(_backups);
             }
             catch (Exception e)
             {
@@ -99,6 +107,7 @@ public class BackupService
         try
         {
             _backups.Remove(backup);
+            _recovered.Remove(backup);
             if (File.Exists(backup.BackupPath)) File.Delete(backup.BackupPath);
         }
         catch (Exception e)
@@ -110,7 +119,7 @@ public class BackupService
     private void Save()
     {
         var closedFiles =
-            _backups.Where(x => !_mainDockService.OpenFiles.Any(b => b.Key.EqualPaths(x.RealPath)));
+            _backups.Where(x => !_recovered.Contains(x) && !_mainDockService.OpenFiles.Any(b => b.Key.EqualPaths(x.RealPath)));
 
         foreach (var closedFile in closedFiles.ToList()) RemoveBackup(closedFile);
 
@@ -133,6 +142,8 @@ public class BackupService
                     if (!_backups.Contains(backup)) _backups.Add(backup);
 
                     PlatformHelper.WriteTextFile(backup.BackupPath, evm.CurrentDocument.Text);
+                    backup.SaveTime = DateTime.Now;
+                    _recovered.Remove(backup);
                 }
                 catch (Exception e)
                 {
@@ -145,11 +156,11 @@ public class BackupService
 
     public void CleanUp()
     {
-        foreach (var backup in _backups.ToArray()) RemoveBackup(backup);
+        foreach (var backup in _backups.Where(x => !_recovered.Contains(x)).ToArray()) RemoveBackup(backup);
 
         try
         {
-            if (Directory.Exists(_backupFolder))
+            if (_backups.Count == 0 && Directory.Exists(_backupFolder))
                 Directory.Delete(_backupFolder, true);
         }
         catch (Exception e)
@@ -157,7 +168,7 @@ public class BackupService
             _logger.Error(e.Message, e);
         }
 
-        SaveAutoSaveFile();
+        if (_backups.Count > 0) SaveAutoSaveFile();
     }
 
     /// <summary>
@@ -165,7 +176,7 @@ public class BackupService
     /// </summary>
     public async Task SearchForBackupAsync(string fullPath)
     {
-        foreach (var backup in _backups)
+        foreach (var backup in _backups.ToArray())
             if (backup.RealPath.EqualPaths(fullPath))
             {
                 var lastSaveTime = File.Exists(fullPath) ? File.GetLastWriteTime(fullPath) : DateTime.MinValue;
@@ -195,9 +206,16 @@ public class BackupService
                             _logger.Error(
                                 "Restoring file " + fileName +
                                 " failed! More information can be found in the program log", e, true, true);
+                            return;
                         }
 
-                    _backups.Remove(backup);
+                    RemoveBackup(backup);
+                    SaveAutoSaveFile();
+                }
+                else if (_recovered.Contains(backup))
+                {
+                    // The file was saved after the backup
+                    RemoveBackup(backup);
                     SaveAutoSaveFile();
                 }
 

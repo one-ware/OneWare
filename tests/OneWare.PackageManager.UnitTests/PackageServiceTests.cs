@@ -125,7 +125,7 @@ public class PackageServiceTests
         var installer = Substitute.For<IPackageInstaller>();
         _serviceProvider.GetService(typeof(IPackageInstaller)).Returns(installer);
         _service.RegisterInstaller<IPackageInstaller>("Plugin");
-        installer.GetExtractionPath(package, _paths).Returns(_nativeToolsDirectory);
+        installer.GetExtractionPath(package, _paths).Returns(Path.Combine(_nativeToolsDirectory, "plugin"));
         installer.SelectTarget(package, Arg.Any<PackageVersion>()).Returns(target);
         installer.CheckCompatibilityAsync(package, Arg.Any<PackageVersion>(), Arg.Any<CancellationToken>())
             .Returns(new CompatibilityReport(true));
@@ -133,13 +133,7 @@ public class PackageServiceTests
             .Returns(new PackageInstallerResult(installerStatus));
         installer.InstallAsync(Arg.Any<PackageInstallContext>(), Arg.Any<CancellationToken>())
             .Returns(new PackageInstallerResult(installerStatus));
-        _downloader.DownloadAndExtractAsync(Arg.Any<string>(), _nativeToolsDirectory, Arg.Any<bool>(),
-                Arg.Any<IProgress<float>>(), Arg.Any<CancellationToken>())
-            .Returns(_ =>
-            {
-                Directory.CreateDirectory(_nativeToolsDirectory);
-                return true;
-            });
+        SetDownload(true);
         _catalog.Manifests.Returns(new Dictionary<string, Package> { ["plugin"] = package });
         SetInstalled(update
             ? [new InstalledPackage("plugin", "Plugin", "Plugin", null, null, null, "1.0.0")]
@@ -261,6 +255,113 @@ public class PackageServiceTests
         await _catalog.Received(1).RefreshAsync(
             Arg.Is<IEnumerable<string[]>>(x => x.Any(r => r.Contains("https://example.com/packages.json"))),
             Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateAsync_ReplacesOldVersionOnlyAfterDownload(bool success)
+    {
+        var target = new PackageTarget { Target = "all", Url = "https://example.invalid/package.zip" };
+        var package = new Package
+        {
+            Id = "package",
+            Type = "Generic",
+            Name = "Package",
+            Versions =
+            [
+                new PackageVersion { Version = "1.0.0", Targets = [target] },
+                new PackageVersion { Version = "2.0.0", Targets = [target] }
+            ]
+        };
+        var directory = Path.Combine(_nativeToolsDirectory, "package");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "old.txt"), "");
+        _catalog.Manifests.Returns(new Dictionary<string, Package> { ["package"] = package });
+        SetInstalled(new InstalledPackage("package", "Generic", "Package", null, null, null, "1.0.0"));
+        SetDownload(success);
+
+        try
+        {
+            await _service.RefreshAsync(true);
+            var result = await _service.UpdateAsync("package");
+
+            var state = _service.Packages["package"];
+            Assert.Equal(success ? "2.0.0" : "1.0.0", state.InstalledVersion?.Version);
+            Assert.Equal(success ? PackageStatus.Installed : PackageStatus.UpdateAvailable, state.Status);
+            Assert.Equal(success, result.Status == PackageInstallResultReason.Installed);
+            Assert.Equal([success ? "new.txt" : "old.txt"],
+                Directory.GetFiles(directory).Select(x => Path.GetFileName(x)));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(_nativeToolsDirectory, ".staging")));
+        }
+        finally
+        {
+            Directory.Delete(_nativeToolsDirectory, true);
+        }
+    }
+
+    [Fact]
+    public async Task InstallAsync_LeavesNoFolderBehindWhenDownloadFails()
+    {
+        var target = new PackageTarget { Target = "all", Url = "https://example.invalid/package.zip" };
+        SetInstalled();
+        SetDownload(false);
+        _catalog.Manifests.Returns(new Dictionary<string, Package>
+        {
+            ["package"] = new()
+            {
+                Id = "package", Type = "Generic", Versions = [new PackageVersion { Version = "1.0.0", Targets = [target] }]
+            }
+        });
+        await _service.RefreshAsync(true);
+
+        await _service.InstallAsync("package");
+
+        Assert.Equal(PackageStatus.Available, _service.Packages["package"].Status);
+        Assert.False(Directory.Exists(Path.Combine(_nativeToolsDirectory, "package")));
+        Directory.Delete(_nativeToolsDirectory, true);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_KeepsPackageThatWasInstalledMeanwhile()
+    {
+        var target = new PackageTarget { Target = "all", Url = "https://example.invalid/package.zip" };
+        var installed = new Dictionary<string, InstalledPackage>();
+        _stateStore.LoadAsync().Returns(_ => new Dictionary<string, InstalledPackage>(installed));
+        _stateStore.When(x => x.SaveAsync(Arg.Any<IEnumerable<InstalledPackage>>(), Arg.Any<CancellationToken>()))
+            .Do(x => installed = x.Arg<IEnumerable<InstalledPackage>>().ToDictionary(y => y.Id));
+        _catalog.Manifests.Returns(new Dictionary<string, Package>
+        {
+            ["package"] = new()
+            {
+                Id = "package", Type = "Generic", Name = "Package",
+                Versions = [new PackageVersion { Version = "1.0.0", Targets = [target] }]
+            }
+        });
+        SetDownload(true);
+        await _service.RefreshAsync(true);
+
+        var catalog = new TaskCompletionSource<bool>();
+        _catalog.RefreshAsync(Arg.Any<IEnumerable<string[]>>(), Arg.Any<CancellationToken>()).Returns(catalog.Task);
+        var refresh = _service.RefreshAsync(true);
+        var install = _service.InstallAsync("package");
+        catalog.SetResult(true);
+        await Task.WhenAll(refresh, install);
+
+        Assert.Equal("1.0.0", _service.Packages["package"].InstalledVersion?.Version);
+        Directory.Delete(_nativeToolsDirectory, true);
+    }
+
+    private void SetDownload(bool success)
+    {
+        _downloader.DownloadAndExtractAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(),
+                Arg.Any<IProgress<float>>(), Arg.Any<CancellationToken>())
+            .Returns(x =>
+            {
+                Directory.CreateDirectory(x.ArgAt<string>(1));
+                File.WriteAllText(Path.Combine(x.ArgAt<string>(1), "new.txt"), "");
+                return success;
+            });
     }
 
     private void SetInstalled(params InstalledPackage[] packages)

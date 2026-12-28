@@ -63,8 +63,10 @@ public class PackageViewModel : PackageListEntryViewModel, IDisposable
             x => ConfirmLicenseAndDownloadAsync(x, PackageState, SelectedVersionModel!.Version),
             _ => PackageState.Status is PackageStatus.Available);
 
-        UpdateCommand = new AsyncRelayCommand<Control?>(_ =>
-                _packageService.UpdateAsync(PackageState.Package.Id!, SelectedVersionModel!.Version),
+        UpdateCommand = new AsyncRelayCommand<Control?>(async x =>
+                await ReportFailureAsync(
+                    await _packageService.UpdateAsync(PackageState.Package.Id!, SelectedVersionModel!.Version),
+                    PackageState, x),
             _ => PackageState.Status is PackageStatus.UpdateAvailable or PackageStatus.UpdateAvailablePrerelease
                 or PackageStatus.Installed);
 
@@ -356,7 +358,12 @@ public class PackageViewModel : PackageListEntryViewModel, IDisposable
             if (!await ConfirmLicenseAsync("Confirm License", licenseTab.Content, topLevel as Window)) return;
         }
 
-        var installResult = await _packageService.InstallAsync(model.Package.Id!, version);
+        await ReportFailureAsync(await _packageService.InstallAsync(model.Package.Id!, version), model, control);
+    }
+
+    private async Task ReportFailureAsync(PackageInstallResult installResult, IPackageState model, Control? control)
+    {
+        var topLevel = TopLevel.GetTopLevel(control);
 
         if (installResult.Status is PackageInstallResultReason.Incompatible)
         {

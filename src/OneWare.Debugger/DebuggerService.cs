@@ -19,6 +19,7 @@ public class DebuggerService(ICompositeServiceProvider serviceProvider, ILogger 
 {
     private readonly List<IDebugSessionLauncher> _sessionLaunchers = [];
     private readonly HashSet<BreakPoint> _armed = [];
+    private readonly HashSet<BreakPoint> _removedWhileRunning = []; // still armed in the target
     private readonly HashSet<BreakPoint> _refused = []; // breakpoints the stub refuses
     private readonly BreakpointStore _breakpointStore = BreakpointStore.Instance;
     private readonly List<IDebugTargetPreparer> _targetPreparers = [];
@@ -204,6 +205,7 @@ public class DebuggerService(ICompositeServiceProvider serviceProvider, ILogger 
             State = DebugSessionState.Empty;
             TargetProfile = DebugTargetProfile.Default;
             _armed.Clear();
+            _removedWhileRunning.Clear();
             _refused.Clear();
             _sourceFiles = null;
             _projectRoot = null;
@@ -332,10 +334,18 @@ public class DebuggerService(ICompositeServiceProvider serviceProvider, ILogger 
         {
             foreach (var breakpoint in removed)
             {
-                var wasArmed = _armed.Remove(breakpoint);
                 _refused.Remove(breakpoint);
+                if (_armed.Contains(breakpoint)) _removedWhileRunning.Add(breakpoint);
+            }
 
-                if (wasArmed) await session.RemoveBreakpointAsync(breakpoint);
+            // A running target takes no commands. The breakpoints go at the next stop then.
+            if (State.IsRunning) return;
+
+            foreach (var breakpoint in _removedWhileRunning.ToArray())
+            {
+                if (!_removedWhileRunning.Remove(breakpoint)) continue;
+                _armed.Remove(breakpoint);
+                await session.RemoveBreakpointAsync(breakpoint);
             }
 
             await ResyncBreakpointsAsync();

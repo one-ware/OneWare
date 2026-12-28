@@ -38,6 +38,11 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
     private readonly HashSet<string> _installing = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string[]> _repositoryUrls = [];
     
+    private const string StagingFolderName = ".staging";
+
+    // Changes with every install and removal, see RefreshInternalAsync
+    private int _installedRevision;
+
     private bool _disposed;
 
     // Package source settings used by the last refresh, see OnSettingsSaved.
@@ -287,14 +292,24 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
     public async Task<bool> RemoveAsync(string packageId)
     {
         if (!_packages.TryGetValue(packageId, out var state)) return false;
-
         if (state.InstalledVersion == null) return true;
+        if (!await RemoveInstalledAsync(state)) return false;
 
+        // A package that no repository offers anymore only existed as a stub for its installation.
+        // Once it is removed there is nothing left to show or install, so it is dropped entirely.
+        if (!_catalog.Manifests.ContainsKey(packageId) && _packages.Remove(packageId))
+            PackagesUpdated?.Invoke(this, EventArgs.Empty);
+
+        return true;
+    }
+
+    private async Task<bool> RemoveInstalledAsync(PackageState state)
+    {
         var installer = ResolveInstaller(state.Package);
 
         var extractionPath = installer.GetExtractionPath(state.Package, _paths);
 
-        var version = state.InstalledVersion;
+        var version = state.InstalledVersion!;
         var target = installer.SelectTarget(state.Package, version) ?? new PackageTarget { Target = "all" };
 
         var context = new PackageInstallContext(state.Package, version, target, extractionPath,
@@ -317,12 +332,6 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
             state.IsIndeterminate = false;
 
             await SaveInstalledPackagesAsync();
-
-            // A package that no repository offers anymore only existed as a stub for its installation.
-            // Once it is removed there is nothing left to show or install, so it is dropped entirely.
-            if (!_catalog.Manifests.ContainsKey(packageId) && _packages.Remove(packageId))
-                PackagesUpdated?.Invoke(this, EventArgs.Empty);
-
             return true;
         }
         catch (Exception e)
@@ -542,7 +551,15 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
 
             result = await _catalog.RefreshAsync(allRepos);
 
-            var installed = await _stateStore.LoadAsync();
+            // Something may be installed while the repositories load. Its record has to be part of the new state.
+            IReadOnlyDictionary<string, InstalledPackage> installed;
+            int installedRevision;
+            do
+            {
+                await WaitForInstallsAsync();
+                installedRevision = _installedRevision;
+                installed = await _stateStore.LoadAsync();
+            } while (_activeInstalls.Count > 0 || installedRevision != _installedRevision);
 
             var nextStates = new Dictionary<string, PackageState>();
 
@@ -616,7 +633,10 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
     private async Task WaitForInstallsAsync()
     {
         var activeInstallTasks = _activeInstalls.Select(x => x.Value).ToArray();
-        if (activeInstallTasks.Length != 0) await Task.WhenAll(activeInstallTasks);
+        // Failed and cancelled installs are reported by the one that started them
+        if (activeInstallTasks.Length != 0)
+            await Task.WhenAll(activeInstallTasks).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing |
+                                                                  ConfigureAwaitOptions.ContinueOnCapturedContext);
     }
 
     private async Task<PackageInstallResult> InstallInternalAsync(PackageState state, PackageVersion? version,
@@ -657,15 +677,7 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
             return new PackageInstallResult { Status = PackageInstallResultReason.NotFound };
         }
 
-        // Installing a different version over an existing one would extract over files that may
-        // still be in use. Removing first stops the running processes and clears the directory.
-        if (state.InstalledVersion != null)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (!await RemoveAsync(state.Package.Id!))
-                return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         return await DownloadAndInstallAsync(state, selectedVersion, target, installer, compatibility, cancellationToken);
     }
@@ -677,14 +689,7 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
         if (selectedVersion == null)
             return new PackageInstallResult { Status = PackageInstallResultReason.NotFound };
 
-        if (state.InstalledVersion == null)
-            return await InstallInternalAsync(state, selectedVersion, includePrerelease, ignoreCompatibility, cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var removed = await RemoveAsync(state.Package.Id!);
-        if (!removed)
-            return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
-
+        // Replaces the installed version once the new one is downloaded and checked
         return await InstallInternalAsync(state, selectedVersion, includePrerelease, ignoreCompatibility, cancellationToken);
     }
 
@@ -694,9 +699,17 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
     {
         var stateHandle =
             _applicationStateService.AddState($"Downloading {state.Package.Id}...", AppState.Loading);
+        var previousStatus = state.Status;
+
+        // Next to the final directories, so it is on the same drive. Not inside of them, because every directory
+        // in there is loaded as a plugin at startup.
+        var stagingPath = Path.Combine(_paths.PackagesDirectory, StagingFolderName, state.Package.Id!);
+        string? incompletePath = null;
+
         try
         {
             state.Status = PackageStatus.Installing;
+            await DeleteDirectoryAsync(stagingPath);
 
             var progress = new Progress<float>(value =>
             {
@@ -721,20 +734,32 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
             var url = target.Url ??
                       $"{state.Package.SourceUrl?.TrimEnd('/')}/{version.Version}/{state.Package.Id}_{version.Version}_{target.Target}.zip";
 
-            var success = await _downloader.DownloadAndExtractAsync(url, extractionPath, target.IsArchive, progress,
+            var success = await _downloader.DownloadAndExtractAsync(url, stagingPath, target.IsArchive, progress,
                 cancellationToken);
 
             if (!success)
             {
-                UpdateStatus(state);
+                RestoreStatus();
                 return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
             }
 
-            PlatformHelper.ChmodFolder(extractionPath);
+            PlatformHelper.ChmodFolder(stagingPath);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // The new version is complete, only now the old one goes. Removing it also stops processes that
+            // still use its files.
+            if (state.InstalledVersion != null && !await RemoveInstalledAsync(state))
+                return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
+
+            state.Status = PackageStatus.Installing;
+            incompletePath = extractionPath;
+            await DeleteDirectoryAsync(extractionPath);
+            await MoveDirectoryAsync(stagingPath, extractionPath);
 
             var result = await installer.InstallAsync(new PackageInstallContext(state.Package, version, target,
-                extractionPath, progress), cancellationToken);
+                extractionPath, progress), CancellationToken.None);
 
+            incompletePath = null;
             state.InstalledVersion = version;
             state.InstalledVersionWarningText = result.InstalledVersionWarningText;
             state.Status = result.Status;
@@ -753,21 +778,74 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
         }
         catch (OperationCanceledException)
         {
-            state.Progress = 0;
-            UpdateStatus(state);
+            RestoreStatus();
             return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
         }
         catch (Exception e)
         {
             _logger.Error(e.Message, e);
-            UpdateStatus(state);
+            RestoreStatus();
             return new PackageInstallResult { Status = PackageInstallResultReason.ErrorDownloading };
         }
         finally
         {
             _applicationStateService.RemoveState(stateHandle);
             state.IsIndeterminate = false;
+
+            await TryDeleteDirectoryAsync(stagingPath);
+            // A half installed plugin would fail at every start
+            if (incompletePath != null) await TryDeleteDirectoryAsync(incompletePath);
         }
+
+        void RestoreStatus()
+        {
+            state.Progress = 0;
+            if (previousStatus == PackageStatus.NeedRestart) state.Status = previousStatus;
+            else UpdateStatus(state);
+        }
+    }
+
+    private static Task DeleteDirectoryAsync(string path)
+    {
+        return Task.Run(() =>
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, true);
+        });
+    }
+
+    private async Task TryDeleteDirectoryAsync(string path)
+    {
+        try
+        {
+            await DeleteDirectoryAsync(path);
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Could not delete {Path}", path);
+        }
+    }
+
+    private static Task MoveDirectoryAsync(string source, string destination)
+    {
+        return Task.Run(async () =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+
+            // Virus scanners keep new files open for a moment
+            for (var attempt = 0; attempt < 10; attempt++)
+                try
+                {
+                    Directory.Move(source, destination);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(200);
+                }
+
+            // Also covers a destination on another drive
+            PlatformHelper.CopyDirectory(source, destination);
+        });
     }
     
     private void OnSettingsSaved(object? sender, EventArgs e)
@@ -853,6 +931,7 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
                 x.InstalledVersion!.Version!))
             .ToArray();
 
+        _installedRevision++;
         await _stateStore.SaveAsync(installedPackages);
     }
 }

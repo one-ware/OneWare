@@ -383,6 +383,61 @@ public sealed class GitOperationsTests : IDisposable
         Assert.DoesNotContain("new.txt", patch.Content);
     }
 
+    [Fact]
+    public void FileOperationsDoNotTreatNamesAsPatterns()
+    {
+        CommitFile("data[1].txt", "base\n");
+        CommitFile("data1.txt", "base\n");
+        Write("data[1].txt", "changed\n");
+        Write("data1.txt", "changed\n");
+
+        GitOperations.StageFile(_repository, "data[1].txt");
+        Assert.Equal(FileStatus.ModifiedInIndex, _repository.RetrieveStatus("data[1].txt"));
+        Assert.Equal(FileStatus.ModifiedInWorkdir, _repository.RetrieveStatus("data1.txt"));
+
+        GitOperations.UnstageFile(_repository, "data[1].txt");
+        Assert.Equal(FileStatus.ModifiedInWorkdir, _repository.RetrieveStatus("data[1].txt"));
+
+        GitOperations.DiscardWorkingTreeFile(_repository, "data[1].txt");
+        Assert.Equal("base\n", File.ReadAllText(Path.Combine(_directory, "data[1].txt")));
+        Assert.Equal("changed\n", File.ReadAllText(Path.Combine(_directory, "data1.txt")));
+    }
+
+    [Fact]
+    public void DiscardWorksWhileOtherFilesHaveConflicts()
+    {
+        CommitFile("other.txt", "base\n");
+        CommitFile("file.txt", "base\n");
+        var main = _repository.Head;
+        Commands.Checkout(_repository, _repository.CreateBranch("feature"));
+        CommitFile("file.txt", "theirs\n");
+        Commands.Checkout(_repository, main);
+        CommitFile("file.txt", "ours\n");
+        Assert.Equal(MergeStatus.Conflicts, _repository.Merge("feature", _signature).Status);
+        Write("other.txt", "changed\n");
+
+        GitOperations.DiscardWorkingTreeFile(_repository, "other.txt");
+
+        Assert.Equal("base\n", File.ReadAllText(Path.Combine(_directory, "other.txt")));
+        Assert.Throws<InvalidOperationException>(() => GitOperations.DiscardWorkingTreeFile(_repository, "file.txt"));
+    }
+
+    [Fact]
+    public void StageAllSkipsNestedRepositories()
+    {
+        CommitFile("deleted.txt", "base\n");
+        File.Delete(Path.Combine(_directory, "deleted.txt"));
+        Write("folder/new.txt", "new\n");
+        Repository.Init(Path.Combine(_directory, "nested"));
+        Write("nested/inner.txt", "inner\n");
+
+        GitOperations.StageAll(_repository);
+
+        Assert.NotNull(_repository.Index["folder/new.txt"]);
+        Assert.Null(_repository.Index["deleted.txt"]);
+        Assert.DoesNotContain(_repository.Index, x => x.Path.StartsWith("nested"));
+    }
+
     private Commit CommitFile(string path, string content)
     {
         Write(path, content);

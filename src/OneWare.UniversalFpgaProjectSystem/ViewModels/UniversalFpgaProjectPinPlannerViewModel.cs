@@ -35,7 +35,7 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
         _fpgaService = fpgaService;
         Project = project;
 
-        TopRightExtension = windowService.GetUiExtensions("CompileWindow_TopRightExtension");
+        TopRightExtension = windowService.GetUiExtensions(FpgaUiExtensionPoints.PinPlannerWindowTopRight);
 
         this.WhenValueChanged(x => x.IsDirty).Subscribe(x =>
         {
@@ -255,10 +255,19 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
 
             RefreshHardware();
 
-            SelectedFpgaPackage = FpgaPackages.FirstOrDefault(x => x.Name == Project.Board) ??
-                                  FpgaPackages.FirstOrDefault();
+            // Falling back to another board would overwrite the constraints of the missing one on save
+            var isBoardMissing = !string.IsNullOrEmpty(Project.Board) &&
+                                 FpgaPackages.All(x => x.Name != Project.Board);
+            if (string.IsNullOrEmpty(Project.Board)) SelectedFpgaPackage ??= FpgaPackages.FirstOrDefault();
 
             IsDirty = false;
+            IsLoading = false;
+
+            if (isBoardMissing)
+                await _windowService.ShowMessageAsync("Board not found",
+                    $"The board '{Project.Board}' of this project is not available. Install its hardware package or " +
+                    "add its hardware file, then refresh the list of boards. Selecting another board and saving " +
+                    "replaces the existing constraints.", MessageBoxIcon.Warning);
         }
         catch (Exception e)
         {
@@ -296,7 +305,7 @@ public class UniversalFpgaProjectPinPlannerViewModel : FlexibleWindowViewModelBa
     private void RefreshHardware()
     {
         _fpgaService.LoadGenericHardware();
-        var oldSelectedFpgaPackageName = SelectedFpgaPackage?.Name;
+        var oldSelectedFpgaPackageName = SelectedFpgaPackage?.Name ?? Project.Board;
 
         FpgaPackages.Clear();
 

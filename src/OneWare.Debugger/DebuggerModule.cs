@@ -97,9 +97,16 @@ public class DebuggerModule : OneWareModuleBase
                                    "Leave empty to debug the program on this machine."
             });
 
+        // Otherwise GDB and the debugged program would keep running
+        serviceProvider.Resolve<IApplicationStateService>().RegisterShutdownTask(async () =>
+        {
+            await serviceProvider.Resolve<IDebuggerService>().StopAsync();
+            return true;
+        });
+
         dockService.RegisterLayoutExtension<DebuggerViewModel>(DockShowLocation.Bottom);
         
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("Debugger")
             {
                 Header = "Debugger",

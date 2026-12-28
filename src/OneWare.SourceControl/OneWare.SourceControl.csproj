@@ -12,4 +12,8 @@
     <ItemGroup>
         <PackageReference Include="LibGit2Sharp" Version="0.32.0"/>
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="OneWare.SourceControl.UnitTests"/>
+    </ItemGroup>
+
 </Project>
