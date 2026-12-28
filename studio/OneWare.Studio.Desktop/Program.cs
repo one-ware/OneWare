@@ -80,6 +80,10 @@ internal abstract class Program
             }
             : [X11RenderingMode.Glx, X11RenderingMode.Software];
 
+        // Windows that extend into their title bar draw it themselves, like on Windows
+        var useDrawnDecorations =
+            isLinux && !StudioApp.SettingsService.GetSettingValue<bool>("General_UseSystemTitleBar");
+
         var app = AppBuilder.Configure<DesktopStudioApp>().UsePlatformDetect()
             .With(new SkiaOptions()
             {
@@ -89,7 +93,18 @@ internal abstract class Program
             {
                 EnableMultiTouch = true,
                 WmClass = "OneWare",
-                RenderingMode = x11RenderingModes
+                RenderingMode = x11RenderingModes,
+#pragma warning disable AVALONIA_X11_CSD // Experimental, the setting is the way back
+                EnableDrawnDecorations = useDrawnDecorations
+#pragma warning restore AVALONIA_X11_CSD
+            })
+            .With(new WaylandPlatformOptions
+            {
+                // Name of the desktop file, which has the icon
+                AppId = "com.one_ware.OneWare",
+#pragma warning disable AVALONIA_WAYLAND_FORCE_CSD // KWin draws the title bar otherwise
+                ForceDrawnDecorations = useDrawnDecorations
+#pragma warning restore AVALONIA_WAYLAND_FORCE_CSD
             })
             .With(new Win32PlatformOptions
             {
@@ -100,6 +115,9 @@ internal abstract class Program
             .With(new MacOSPlatformOptions())
             .WithOneWareFonts()
             .LogToTrace();
+
+        if (isLinux && StudioApp.SettingsService.GetSettingValue<bool>("Experimental_UseWayland"))
+            app.UseWaylandWithFallback();
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && StudioApp.SettingsService.GetSettingValue<bool>("Experimental_UseManagedFileDialog"))
             app.UseManagedSystemDialogs();

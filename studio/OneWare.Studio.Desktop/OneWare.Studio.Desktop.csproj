@@ -2,6 +2,7 @@
 
     <Import Project="..\..\build\props\Base.props"/>
     <Import Project="..\..\build\props\Avalonia.Desktop.props"/>
+    <Import Project="..\..\build\props\Avalonia.Wayland.props"/>
 
     <PropertyGroup>
         <Version>$(StudioVersion)</Version>

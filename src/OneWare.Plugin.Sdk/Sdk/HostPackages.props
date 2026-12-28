@@ -23,6 +23,7 @@
         <OneWareHostPackage Include="Avalonia.Remote.Protocol" Version="12.1.6"/>
         <OneWareHostPackage Include="Avalonia.Skia" Version="12.1.6"/>
         <OneWareHostPackage Include="Avalonia.Themes.Simple" Version="12.1.6"/>
+        <OneWareHostPackage Include="Avalonia.Wayland" Version="12.1.6"/>
         <OneWareHostPackage Include="Avalonia.Win32" Version="12.1.6"/>
         <OneWareHostPackage Include="Avalonia.X11" Version="12.1.6"/>
         <OneWareHostPackage Include="Avalonia" Version="12.1.6"/>
@@ -84,6 +85,7 @@
         <OneWareHostPackage Include="MsBuildUncompressTask" Version="1.0.5"/>
         <OneWareHostPackage Include="Nerdbank.Streams" Version="2.13.16"/>
         <OneWareHostPackage Include="Newtonsoft.Json" Version="13.0.4"/>
+        <OneWareHostPackage Include="NWayland" Version="0.11.0"/>
         <OneWareHostPackage Include="OneWare.AvaloniaEdit.TextMate" Version="12.1.0"/>
         <OneWareHostPackage Include="OneWare.AvaloniaEdit" Version="12.1.0"/>
         <OneWareHostPackage Include="OneWare.ColorDocument.Avalonia" Version="12.1.0"/>

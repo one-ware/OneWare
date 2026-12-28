@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:OneWare.Core.Behaviors">
 
     <!-- Client-drawn window chrome (Avalonia 12). OneWare windows draw their own title, so the title text of the
          default theme is left out and only the drag area, frame and caption buttons are provided here. -->
@@ -31,22 +32,19 @@
         <ControlTheme x:Key="{x:Type WindowDrawnDecorations}" TargetType="WindowDrawnDecorations">
             <Setter Property="DefaultTitleBarHeight" Value="30" />
             <Setter Property="DefaultFrameThickness" Value="1" />
-            <Setter Property="DefaultShadowThickness" Value="8" />
+            <!-- No shadow: X11 window managers would treat its area as part of the window -->
+            <Setter Property="DefaultShadowThickness" Value="0" />
             <Setter Property="Template">
                 <WindowDrawnDecorationsTemplate>
                     <WindowDrawnDecorationsContent>
                         <WindowDrawnDecorationsContent.Underlay>
                             <Panel x:Name="PART_UnderlayWrapper">
-                                <Border x:Name="PART_WindowBorder"
-                                        Background="Transparent"
-                                        BorderThickness="{TemplateBinding FrameThickness}"
-                                        BorderBrush="{DynamicResource ThemeBorderLowBrush}"
-                                        IsHitTestVisible="False" />
                                 <Panel x:Name="PART_TitleBar" VerticalAlignment="Top"
                                        Height="{TemplateBinding TitleBarHeight}"
                                        Background="Transparent"
                                        IsVisible="{TemplateBinding HasTitleBar}"
-                                       WindowDecorationProperties.ElementRole="TitleBar" />
+                                       behaviors:TitleBarBehavior.IsEnabled="{OnPlatform False, Linux=True}"
+                                       WindowDecorationProperties.ElementRole="{OnPlatform TitleBar, Linux=None}" />
                             </Panel>
                         </WindowDrawnDecorationsContent.Underlay>
 
@@ -106,6 +104,40 @@
                                         </Viewbox>
                                     </Button>
                                 </StackPanel>
+
+                                <!-- The window covers the underlay, so the border is drawn on top -->
+                                <Border x:Name="PART_WindowBorder"
+                                        BorderThickness="{TemplateBinding FrameThickness}"
+                                        BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                                        IsHitTestVisible="False" />
+
+                                <!-- The grips of Avalonia are only as wide as the border -->
+                                <Panel x:Name="PART_ResizeGrips" IsVisible="False">
+                                    <Border Height="4" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                            Background="Transparent" Cursor="TopSide"
+                                            WindowDecorationProperties.ElementRole="ResizeN" />
+                                    <Border Height="4" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                                            Background="Transparent" Cursor="BottomSide"
+                                            WindowDecorationProperties.ElementRole="ResizeS" />
+                                    <Border Width="4" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                            Background="Transparent" Cursor="LeftSide"
+                                            WindowDecorationProperties.ElementRole="ResizeW" />
+                                    <Border Width="4" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                            Background="Transparent" Cursor="RightSide"
+                                            WindowDecorationProperties.ElementRole="ResizeE" />
+                                    <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Background="Transparent" Cursor="TopLeftCorner"
+                                            WindowDecorationProperties.ElementRole="ResizeNW" />
+                                    <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Background="Transparent" Cursor="TopRightCorner"
+                                            WindowDecorationProperties.ElementRole="ResizeNE" />
+                                    <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                            Background="Transparent" Cursor="BottomLeftCorner"
+                                            WindowDecorationProperties.ElementRole="ResizeSW" />
+                                    <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                            Background="Transparent" Cursor="BottomRightCorner"
+                                            WindowDecorationProperties.ElementRole="ResizeSE" />
+                                </Panel>
                             </Panel>
                         </WindowDrawnDecorationsContent.Overlay>
 
@@ -150,20 +182,9 @@
                 </WindowDrawnDecorationsTemplate>
             </Setter>
 
-            <Style Selector="^:has-shadow /template/ Panel#PART_UnderlayWrapper">
-                <Setter Property="Margin" Value="{TemplateBinding ShadowThickness}" />
-            </Style>
-            <Style Selector="^:has-shadow /template/ Border#PART_WindowBorder">
-                <Setter Property="BoxShadow" Value="0 2 10 2 #80000000" />
-            </Style>
-            <Style Selector="^:has-shadow /template/ Panel#PART_OverlayWrapper">
-                <Setter Property="Margin" Value="{TemplateBinding ShadowThickness}" />
-            </Style>
-            <Style Selector="^:has-border /template/ Panel#PART_TitleBar">
-                <Setter Property="Margin" Value="1,1,1,0" />
-            </Style>
-            <Style Selector="^:has-border /template/ StackPanel#PART_OverlayPanel">
-                <Setter Property="Margin" Value="0,1,1,0" />
+            <!-- Not set while maximized or in full screen -->
+            <Style Selector="^:has-border:has-maximize /template/ Panel#PART_ResizeGrips">
+                <Setter Property="IsVisible" Value="True" />
             </Style>
             <Style Selector="^:maximized /template/ Path#RestoreButtonPath">
                 <Setter Property="Data"

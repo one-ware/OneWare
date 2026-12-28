@@ -204,6 +204,18 @@ The user picks the window layout in the settings (`General_WindowLayout`). Views
 The icon strip shows the `Icon` and `Title` of the tool, so every tool view model needs both. The strips are 32 px
 wide, with 26 px buttons and 16 px icons like in the title bar.
 
+### Window decorations
+
+`WindowDecorations.axaml` (`OneWare.Core`) draws the border and the caption buttons of windows that set
+`ExtendClientAreaToDecorationsHint`. On Linux this applies to X11 and Wayland, unless `General_UseSystemTitleBar` is on:
+
+- There is no shadow. Window managers on X11 would treat its area as part of the window.
+- The resize grips are part of the theme, because the ones of Avalonia are only as wide as the border (1 px).
+- `TitleBarBehavior` moves the window and maximizes it on double click. Avalonia hands every press on an element with the
+  role `TitleBar` to the window manager, so double clicks would not arrive.
+
+Views must leave the space of the caption buttons free and must not assume that the window has a system title bar.
+
 ### Inputs and lists
 
 - `TextBox`: `small`, `bare` (no border/background), `multiline` (legacy `MultilineTextBox`),

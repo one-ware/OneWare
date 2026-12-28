@@ -6,6 +6,9 @@
 - New compact window layout: title bar, menu and toolbar share one row, tool windows open and close from icons at the
   window edges, and the status bar shows the path of the open file. The previous layout is still available under
   Settings > General > Appearance > Window Layout ("Classic")
+- On Linux, windows now have the same title bar as on Windows instead of the one of the desktop environment. The
+  previous title bar is still available under Settings > General > Appearance > Use System Title Bar
+- Added an experimental setting to use Wayland directly instead of XWayland (Settings > Experimental > Environment)
 - New splash screen
 - Added a "System" theme that follows the operating system, and a selectable accent color
 - Extensions that use functions missing in this version are now detected before they are loaded, and the report
@@ -35,6 +38,11 @@
   overwrites an existing one
 - The constraint editor no longer switches to another board when the board of the project is missing
 - Fixed icons sometimes missing in the project explorer
+- Added an "Update Project" button next to the current Git branch, which pulls incoming commits and shows how many
+  there are
+- Redesigned the notifications that slide in: compact cards with an icon for the type and a bar for the remaining
+  time. They stay open while the pointer is over them
+- Fixed errors about unmatched paths when switching the Git branch while comparison tabs are open
 - Fixed a crash at startup when a recent project has a very long name
 - Fixed changes in large files not being marked as unsaved
 - Fixed removed keyboard shortcuts coming back after a restart
