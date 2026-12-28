@@ -718,6 +718,9 @@ created through `SoftwareProjectFactory`, which the creator dialog uses too.
   session, model selection and events. The chat panel uses it whenever another chat of the service is still loaded
   (e.g. working in the background), so several conversations can run at the same time; it disposes the instance
   when the chat is unloaded. Services without it run one chat at a time.
+- `IChatServiceWithMentions`: what the user can mention in a prompt with `@`.
+- `IChatServiceWithCommands`: commands offered while the user types a prompt that starts with `/`. They are sent like
+  any other prompt, so the service recognizes and runs them in `SendAsync`.
 
 #### `IChatManagerService` (src/OneWare.Essentials/Services/IChatManagerService.cs)
 
