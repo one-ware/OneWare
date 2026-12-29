@@ -114,7 +114,7 @@ public class IcarusVerilogSimulator : IFpgaSimulator
         var fileRelativePath = match.Groups[1].Value;
         var fileFullPath = Path.Combine(root.FullPath, fileRelativePath);
         
-        if (waveOutput == "VCD")
+        if (waveOutput is "VCD" or "FST")
         {
             _ = await _mainDockService.OpenFileAsync(fileFullPath);
         }

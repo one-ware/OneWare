@@ -15,6 +15,14 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="NSubstitute" Version="6.2.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="..\OneWare.Vcd.Parser.UnitTests\Assets\types.*" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\..\src\OneWare.WaveFormViewer\OneWare.WaveFormViewer.csproj"/>
         <ProjectReference Include="..\..\src\OneWare.Vcd.Viewer\OneWare.Vcd.Viewer.csproj"/>
     </ItemGroup>

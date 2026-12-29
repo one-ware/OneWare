@@ -1,137 +1,112 @@
-using OneWare.Vcd.Parser.Extensions;
+using System.Runtime.InteropServices;
+using OneWare.Vcd.Parser.Changes;
 
 namespace OneWare.Vcd.Parser.Data;
 
-public class VcdSignal<T> : IVcdSignal
+public class VcdSignal<T> : VcdSignalBase
 {
-    private readonly List<int> _changeTimeOffsets = new();
-
-    private readonly Lock _parseLock;
     private readonly List<T> _values = new();
 
     public VcdSignal(List<long> changeTimes, VcdLineType type, int bitWidth, string id, string name,
-        Lock? parseLock = null)
+        Lock? parseLock = null) : base(changeTimes, type, bitWidth, id, name, parseLock)
     {
-        ChangeTimes = changeTimes;
-        Type = type;
-        BitWidth = bitWidth;
-        Id = id;
-        Name = name;
-        _parseLock = parseLock ?? new Lock();
     }
 
-    public List<long> ChangeTimes { get; }
-    public Type ValueType => typeof(T);
-    public VcdLineType Type { get; }
-    public int BitWidth { get; }
-    public string Id { get; }
-    public string Name { get; }
+    public override Type ValueType => typeof(T);
 
-    public event EventHandler? RequestRedraw;
-
-    public void AddChange(int timeIndex, dynamic change)
+    public override void AddChange(int timeIndex, dynamic change)
     {
-        lock (_parseLock)
+        lock (DataLock)
         {
             if (typeof(T).IsArray && _values.Count > 0)
                 if (Enumerable.SequenceEqual(_values[^1], change))
                     return;
-            _changeTimeOffsets.Add(timeIndex);
+            ChangeTimeOffsets.Add(timeIndex);
             _values.Add((T)change);
         }
     }
 
-    public void AddChanges(IVcdSignal signal)
+    public override void AddChanges(IVcdSignal signal)
     {
-        lock (_parseLock)
+        lock (DataLock)
         {
             if (signal is not VcdSignal<T> s) return;
             var offset = ChangeTimes.Count;
-            foreach (var off in s._changeTimeOffsets) _changeTimeOffsets.Add(off + offset);
+            foreach (var off in s.ChangeTimeOffsets) ChangeTimeOffsets.Add(off + offset);
             _values.AddRange(s._values);
         }
     }
 
-    public void RemoveChangeAtIndex(int changeTimeIndex)
+    public override void RemoveChangeAtIndex(int changeTimeIndex)
     {
-        lock (_parseLock)
+        lock (DataLock)
         {
-            var changeTimeOffsetIndex = _changeTimeOffsets.IndexOf(changeTimeIndex);
+            var changeTimeOffsetIndex = ChangeTimeOffsets.IndexOf(changeTimeIndex);
             if (changeTimeOffsetIndex < 0) return;
-            _changeTimeOffsets.RemoveAt(changeTimeOffsetIndex);
+            ChangeTimeOffsets.RemoveAt(changeTimeOffsetIndex);
             _values.RemoveAt(changeTimeOffsetIndex);
         }
     }
 
-    public void Clear()
+    public override void Clear()
     {
-        lock (_parseLock)
+        lock (DataLock)
         {
-            _changeTimeOffsets.Clear();
-            _changeTimeOffsets.TrimExcess();
+            ChangeTimeOffsets.Clear();
+            ChangeTimeOffsets.TrimExcess();
             _values.Clear();
             _values.TrimExcess();
         }
     }
 
-    public int FindIndex(long offset)
+    public override object? GetValueFromIndex(int index)
     {
-        lock (_parseLock)
+        lock (DataLock)
         {
-            var result = _changeTimeOffsets.BinarySearchNext(offset, (l, left, right) =>
-            {
-                //if (left == right) return 0;
-                var leftOffset = ChangeTimes[left];
-                var rightOffset = ChangeTimes[right];
-                if (l >= leftOffset && l < rightOffset) return 0;
-                if (l > leftOffset) return 1;
-                return -1;
-            });
-
-            if (result < 0)
-            {
-                if (_changeTimeOffsets.Count > 0 && ChangeTimes[_changeTimeOffsets.Last()] <= offset)
-                    result = _changeTimeOffsets.Count - 1;
-                else if (_changeTimeOffsets.Count == 1 && ChangeTimes[_changeTimeOffsets[0]] == offset)
-                    result = 0;
-            }
-
-            return result;
+            return index < _values.Count ? _values[index] : null;
         }
     }
 
-    public object? GetValueFromOffset(long offset)
-    {
-        return GetValue(offset);
-    }
-
-    public long GetChangeTimeFromIndex(int index)
-    {
-        lock (_parseLock)
-        {
-            return index < _changeTimeOffsets.Count ? ChangeTimes[_changeTimeOffsets[index]] : long.MaxValue;
-        }
-    }
-
-    public object? GetValueFromIndex(int index)
-    {
-        return index < _values.Count ? _values[index] : null;
-    }
-
-    public void Invalidate()
-    {
-        RequestRedraw?.Invoke(null, EventArgs.Empty);
-    }
-
-    public IVcdSignal CloneEmpty()
+    public override IVcdSignal CloneEmpty()
     {
         return new VcdSignal<T>(new List<long>(), Type, BitWidth, Id, Name);
     }
 
-    private T? GetValue(long offset)
+    private protected override object? GetDefaultValue()
     {
-        var index = FindIndex(offset);
+        return default(T);
+    }
 
-        return index >= 0 && index < _values.Count ? _values[index] : default;
+    internal override ChangeBuffer CreateBuffer()
+    {
+        var kind = _values switch
+        {
+            List<StdLogic> => ChangeKind.Logic,
+            List<float> => ChangeKind.Float,
+            List<double> => ChangeKind.Double,
+            List<string> => ChangeKind.Text,
+            _ => throw new NotSupportedException($"Values of type {typeof(T)} can not be loaded from a file")
+        };
+        return new ChangeBuffer(kind, BitWidth);
+    }
+
+    internal override void Append(ChangeBuffer buffer, int firstTimeIndex, int previousTimeIndex)
+    {
+        AppendTimes(buffer.Times, firstTimeIndex, previousTimeIndex);
+        switch (_values)
+        {
+            case List<StdLogic> values:
+                values.AddRange(MemoryMarshal.Cast<byte, StdLogic>(buffer.Data));
+                break;
+            case List<float> values:
+                values.AddRange(MemoryMarshal.Cast<byte, float>(buffer.Data));
+                break;
+            case List<double> values:
+                values.AddRange(MemoryMarshal.Cast<byte, double>(buffer.Data));
+                break;
+            case List<string> values:
+                values.AddRange(buffer.Texts!);
+                break;
+        }
     }
 }

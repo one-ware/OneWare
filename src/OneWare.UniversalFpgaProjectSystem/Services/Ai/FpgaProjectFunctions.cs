@@ -197,7 +197,7 @@ public sealed class FpgaProjectFunctions(
             Directory.CreateDirectory(folder);
 
             var root = new UniversalFpgaProjectRoot(projectFile);
-            root.Properties.AddToStringArray("include", ["*.vhd", "*.vhdl", "*.v", "*.vcd", "vhdl_ls.toml"]);
+            root.Properties.AddToStringArray("include", ["*.vhd", "*.vhdl", "*.v", "*.vcd", "*.fst", "*.ghw", "vhdl_ls.toml"]);
             root.Properties.AddToStringArray("exclude", ["build"]);
 
             if (selectedLoader != null) root.Loader = selectedLoader.Id;

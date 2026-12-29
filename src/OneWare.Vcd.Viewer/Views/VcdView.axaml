@@ -125,6 +125,11 @@
                                         Width="16"
                                         Data="{StaticResource Icon.Integer}"
                                         VerticalAlignment="Center" />
+                                    <PathIcon IsVisible="{Binding Type, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static data:VcdLineType.String}}"
+                                        Height="16"
+                                        Width="16"
+                                        Data="{StaticResource Icon.Tag}"
+                                        VerticalAlignment="Center" />
                                 </Panel>
                                 <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" Text="{Binding Name}"
                                            ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
