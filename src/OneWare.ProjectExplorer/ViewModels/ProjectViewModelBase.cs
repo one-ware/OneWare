@@ -32,8 +32,17 @@ public abstract class ProjectViewModelBase : ExtendedTool
             }
         };
 
+        // Rows can also be expanded without the entry knowing, e.g. with the arrow keys
+        Source.RowExpanded += (_, e) => SetIsExpanded(e.Row.Model, true);
+        Source.RowCollapsed += (_, e) => SetIsExpanded(e.Row.Model, false);
+
         Source.RowSelection!.SingleSelect = false;
         SelectedItems = Source.RowSelection.SelectedItems!;
+    }
+
+    private static void SetIsExpanded(object? model, bool isExpanded)
+    {
+        if (model is IProjectExplorerNode node) node.IsExpanded = isExpanded;
     }
 
     public IEnumerable<MenuItemModel>? TreeViewContextMenu

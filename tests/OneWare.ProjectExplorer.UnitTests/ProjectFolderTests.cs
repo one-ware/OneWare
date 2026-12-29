@@ -222,7 +222,7 @@ public sealed class ProjectFolderTests : IDisposable
         }
     }
 
-    private sealed class TestServices : IServiceProvider
+    internal sealed class TestServices : IServiceProvider
     {
         public object? GetService(Type serviceType)
         {

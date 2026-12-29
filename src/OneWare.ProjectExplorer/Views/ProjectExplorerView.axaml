@@ -50,6 +50,7 @@
                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                             CanUserResizeColumns="False"
                                             AutoDragDropRows="False"
+                                            views:TreeDataGridExtension.SyncIsExpanded="True"
                                             Source="{Binding Source}">
             <Interaction.Behaviors>
                 <ContextDropBehavior Handler="{StaticResource ProjectExplorerViewDropHandler}" />
@@ -102,17 +103,6 @@
                 </Style>
                 <Style Selector="TreeDataGridRow TextBox:disabled /template/ Border#border">
                     <Setter Property="Opacity" Value="1" />
-                </Style>
-                <!-- Manual two-way binding to Property IsExpanded -->
-                <!-- If IsExpanded is bound directly, an unhandled exception when measuring the UI will occur -->
-                <!-- Furthermore, it doesn't work to use the Func<bool> isExpanded property in the HierarchicalDataSource -->
-                <Style Selector="TreeDataGridExpanderCell" x:DataType="models:IProjectFolder">
-                    <Setter Property="views:TreeDataGridExtension.IsExpandedExtension"
-                            Value="{Binding IsExpanded, Mode=OneWay}" />
-                </Style>
-                <Style Selector="TreeDataGridExpanderCell /template/ ToggleButton#ExpanderToggleButton"
-                       x:DataType="models:IProjectFolder">
-                    <Setter Property="Command" Value="{Binding SetIsExpanded}" />
                 </Style>
             </TreeDataGrid.Styles>
         </projectExplorer:TreeDataGridCustom>

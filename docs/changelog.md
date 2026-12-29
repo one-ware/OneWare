@@ -36,6 +36,8 @@
   them. Files of version control systems and the operating system (`.git`, `.DS_Store`, `Thumbs.db`) never show up
 - The project explorer no longer opens folders by itself when files change on disk, and open tabs follow renamed
   files and folders
+- Fixed folders in the project explorer that looked open but did not show their files, for example after opening them
+  with the arrow keys
 - Files with unsaved changes are no longer reloaded silently when another program changes them, OneWare asks first
 - Files keep their encoding when they are saved, including files that are not UTF-8
 - Find and replace now uses the text of open files with unsaved changes, updates when a search option changes and
