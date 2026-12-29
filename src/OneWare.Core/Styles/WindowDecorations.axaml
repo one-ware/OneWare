@@ -6,26 +6,27 @@
          default theme is left out and only the drag area, frame and caption buttons are provided here. -->
     <Styles.Resources>
         <ControlTheme x:Key="OneWareCaptionButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource CaptionButtonBackground}" />
-            <!-- BorderBrush is reused as the pressed background -->
-            <Setter Property="BorderBrush" Value="{DynamicResource CaptionButtonBorderBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
             <Setter Property="Width" Value="45" />
-            <Setter Property="Height" Value="30" />
+            <!-- As high as the title bar, so nothing is left free between the button and the edges of the window -->
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="(WindowDecorationProperties.ElementRole)" Value="DecorationsElement" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <ContentPresenter Name="PART_ContentPresenter"
+                    <!-- Not PART_ContentPresenter, the hover color of normal buttons would replace the one below -->
+                    <ContentPresenter Name="CaptionPresenter"
                                       Background="Transparent"
                                       Content="{TemplateBinding Content}" />
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:pointerover /template/ ContentPresenter">
-                <Setter Property="Background" Value="{TemplateBinding Background}" />
+                <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightMidBrush}" />
             </Style>
             <Style Selector="^:pressed /template/ ContentPresenter">
-                <Setter Property="Background" Value="{TemplateBinding BorderBrush}" />
+                <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightHighBrush}" />
+            </Style>
+            <Style Selector="^.close:pointerover /template/ ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
             </Style>
         </ControlTheme>
 
@@ -92,8 +93,7 @@
                                         </Viewbox>
                                     </Button>
                                     <Button x:Name="PART_CloseButton"
-                                            Background="{DynamicResource ErrorBrush}"
-                                            BorderBrush="{DynamicResource ErrorBrush}"
+                                            Classes="close"
                                             Theme="{StaticResource OneWareCaptionButton}"
                                             WindowDecorationProperties.ElementRole="CloseButton"
                                             AutomationProperties.Name="Close">
@@ -167,8 +167,7 @@
                                             </Viewbox>
                                         </Button>
                                         <Button x:Name="PART_PopoverCloseButton"
-                                                Background="{DynamicResource ErrorBrush}"
-                                                BorderBrush="{DynamicResource ErrorBrush}"
+                                                Classes="close"
                                                 Theme="{StaticResource OneWareCaptionButton}"
                                                 WindowDecorationProperties.ElementRole="CloseButton"
                                                 AutomationProperties.Name="Close">

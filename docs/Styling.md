@@ -215,6 +215,7 @@ wide, with 26 px buttons and 16 px icons like in the title bar.
 - The resize grips are part of the theme, because the ones of Avalonia are only as wide as the border (1 px).
 - `TitleBarBehavior` moves the window and maximizes it on double click. Avalonia hands every press on an element with the
   role `TitleBar` to the window manager, so double clicks would not arrive.
+- The caption buttons are as high as the title bar and touch the edges of the window. The close button turns red.
 
 On Windows 11 the system draws the border and rounds the corners, and leaves both out while a window is snapped or
 maximized. Do not set a `CornerRadius` on windows or on content at their edges.

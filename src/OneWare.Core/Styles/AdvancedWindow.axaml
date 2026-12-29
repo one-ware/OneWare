@@ -89,8 +89,7 @@
                                     </Viewbox>
                                 </Button>
                                 <Button Theme="{DynamicResource OneWareCaptionButton}"
-                                        Background="{DynamicResource ErrorBrush}"
-                                        BorderBrush="{DynamicResource ErrorBrush}"
+                                        Classes="close"
                                         Command="{Binding $parent[controls:AdvancedWindow].Close}"
                                         AutomationProperties.Name="Close">
                                     <Viewbox Width="11" Margin="2">
