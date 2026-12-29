@@ -44,12 +44,7 @@ public class Paths : IPaths
         var sessionsDir = Path.Combine(TempDirectory, "OneWare", "Sessions");
         var previousSessions = Directory.Exists(sessionsDir) ? Directory.GetDirectories(sessionsDir) : [];
 
-        SessionDirectory = Path.Combine(sessionsDir, "OneWareStudioSession").CheckNameDirectory();
-        Directory.CreateDirectory(SessionDirectory);
-
-        //Lock file
-        _fileStreamLock = new FileStream(Path.Combine(SessionDirectory, ".session_lock"), FileMode.OpenOrCreate,
-            FileAccess.ReadWrite, FileShare.None, 32, FileOptions.DeleteOnClose);
+        (SessionDirectory, _fileStreamLock) = CreateSession(sessionsDir);
 
         // Deleting old sessions can take a while (they may contain large files), so do it off the startup path
         if (previousSessions.Length > 0) _ = Task.Run(() => CleanupSessions(previousSessions));
@@ -82,6 +77,27 @@ public class Paths : IPaths
         "https://raw.githubusercontent.com/one-ware/OneWare/refs/heads/main/docs/changelog.md";
 
     public string UpdateInfoUrl => "https://cdn.one-ware.com/onewarestudio";
+
+    /// <summary>
+    ///     Creates and locks a session folder. An instance that starts at the same time may be faster with the same
+    ///     name, then the next one is used.
+    /// </summary>
+    private static (string Directory, FileStream Lock) CreateSession(string sessionsDirectory)
+    {
+        for (var attempt = 0;; attempt++)
+        {
+            var directory = Path.Combine(sessionsDirectory, "OneWareStudioSession").CheckNameDirectory();
+            Directory.CreateDirectory(directory);
+            try
+            {
+                return (directory, new FileStream(Path.Combine(directory, ".session_lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None, 32, FileOptions.DeleteOnClose));
+            }
+            catch (IOException) when (attempt < 20)
+            {
+            }
+        }
+    }
 
     private static string GetPlatformCacheRoot()
     {

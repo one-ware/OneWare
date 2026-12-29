@@ -635,7 +635,7 @@ public class PackageService : ObservableObject, IPackageService, IDisposable
         var activeInstallTasks = _activeInstalls.Select(x => x.Value).ToArray();
         // Failed and cancelled installs are reported by the one that started them
         if (activeInstallTasks.Length != 0)
-            await Task.WhenAll(activeInstallTasks).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing |
+            await ((Task)Task.WhenAll(activeInstallTasks)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing |
                                                                   ConfigureAwaitOptions.ContinueOnCapturedContext);
     }
 
