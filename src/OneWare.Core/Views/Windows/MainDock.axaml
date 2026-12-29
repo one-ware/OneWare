@@ -11,7 +11,7 @@
         <Style Selector="Grid#Root">
             <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
         </Style>
-        <!-- The window draws the background, with the glow of the title bar -->
+        <!-- The window draws the background, with the glow of the status bar -->
         <Style Selector=":is(Window).glass Grid#Root">
             <Setter Property="Background" Value="Transparent" />
         </Style>

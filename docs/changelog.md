@@ -10,7 +10,7 @@
   previous title bar is still available under Settings > General > Appearance > Use System Title Bar
 - Added an experimental setting to use Wayland directly instead of XWayland (Settings > Experimental > Environment)
 - Menus, flyouts, tooltips, notifications and the command palette are translucent and blur what is behind them, and
-  the title bar has a soft glow in the accent color. This can be turned off under Settings > General > Appearance > Transparency Effects
+  the bottom of the window has a soft glow in the accent color. This can be turned off under Settings > General > Appearance > Transparency Effects
 - On Linux with X11, selecting text in the editor and clicking with the middle mouse button inserts it
 - Cleaner status bar: it no longer is a strip in the accent color, and only shows what applies to the open file
 - The browser version works again and highlights VHDL and Verilog

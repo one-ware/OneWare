@@ -272,7 +272,7 @@ with `BackdropEffect`. Nothing has to be set in views.
 
 - A backdrop effect only sees the content of its own window. Popups of the main window therefore use the overlay layer
   instead of a native window, and cannot reach beyond the edges of the window.
-- `ThemeGlowBrush` puts a soft light in the accent color behind the title bar and the icon strips (`PART_Glow` in
+- `ThemeGlowBrush` puts a soft light in the accent color behind the status bar and the icon strips (`PART_Glow` in
   `AdvancedWindow.axaml`). Content between the window and the docks must not have an opaque background.
 - Floating tool windows and dialogs don't have the class, their popups stay opaque.
 - Use `:is(Window).glass` in selectors. `Window.glass` does not match the main window, which is an `AdvancedWindow`.

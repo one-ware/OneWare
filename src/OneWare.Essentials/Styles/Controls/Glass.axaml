@@ -12,15 +12,15 @@
         <Setter Property="ShouldUseOverlayLayer" Value="True" />
     </Style>
 
-    <!-- A soft light in the accent color behind the title bar and the icon strips. Tool windows and documents cover it -->
+    <!-- A soft light in the accent color behind the status bar and the icon strips. Tool windows and documents cover it -->
     <Style Selector=":is(Window).glass /template/ Border#PART_Glow">
         <Setter Property="Background" Value="{DynamicResource ThemeGlowBrush}" />
-        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
         <Setter Property="Height" Value="300" />
         <!-- In pixels, so the light does not grow with the window. A mask, because a gradient from the accent color to
              transparent would get grey in between -->
         <Setter Property="OpacityMask">
-            <RadialGradientBrush Center="260,0" GradientOrigin="260,0" RadiusX="640" RadiusY="300">
+            <RadialGradientBrush Center="260,300" GradientOrigin="260,300" RadiusX="640" RadiusY="300">
                 <GradientStop Offset="0" Color="#FF000000" />
                 <GradientStop Offset="0.25" Color="#C0000000" />
                 <GradientStop Offset="0.55" Color="#50000000" />

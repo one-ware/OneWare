@@ -38,8 +38,8 @@
     <SolidColorBrush x:Key="ThemeElevatedBrush" Color="{StaticResource ThemeElevatedColor}" />
     <!-- Elevated surface over a blurred backdrop, see Glass.axaml -->
     <SolidColorBrush x:Key="ThemeGlassBrush" Color="#A82E2E2E" />
-    <!-- Light behind the title bar -->
-    <SolidColorBrush x:Key="ThemeGlowBrush" Color="{DynamicResource ThemeAccentColor}" Opacity="0.2" />
+    <!-- Light behind the status bar -->
+    <SolidColorBrush x:Key="ThemeGlowBrush" Color="{DynamicResource ThemeAccentColor}" Opacity="0.42" />
 
     <!-- Secondary buttons are a raised surface (lighter than whatever they sit on) so they read the same size as the
          solid primary button. Translucent so they also stay visible on elevated cards and popups. -->

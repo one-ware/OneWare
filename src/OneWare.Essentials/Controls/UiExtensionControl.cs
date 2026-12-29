@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using OneWare.Essentials.Models;
 
 namespace OneWare.Essentials.Controls;
@@ -11,6 +12,8 @@ public class UiExtensionControl : ContentControl
 
     public static readonly StyledProperty<OneWareUiExtension?> UiExtensionProperty =
         AvaloniaProperty.Register<UiExtensionControl, OneWareUiExtension?>(nameof(UiExtension));
+
+    private bool _isContentPending;
 
     public object? Context
     {
@@ -36,14 +39,20 @@ public class UiExtensionControl : ContentControl
         if (change.Property == ContextProperty) ConstructContent();
     }
 
-    protected override void OnInitialized()
+    protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
     {
-        base.OnInitialized();
-        //ConstructContent();
+        base.OnAttachedToLogicalTree(e);
+
+        if (_isContentPending) ConstructContent();
     }
 
     private void ConstructContent()
     {
+        // Bindings can already set the extension while this control gets its parent. A view created then is styled
+        // without its ancestors, and styles like "Border.statusbar Button" would never apply to it.
+        _isContentPending = Parent == null;
+        if (_isContentPending) return;
+
         if (UiExtension == null)
         {
             Content = null;

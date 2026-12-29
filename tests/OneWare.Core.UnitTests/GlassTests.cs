@@ -52,7 +52,7 @@ public class GlassTests
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TitleBarOnlyGlowsWithTheClass(bool glass)
+    public void WindowOnlyGlowsWithTheClass(bool glass)
     {
         var (window, _) = Show(glass);
 
