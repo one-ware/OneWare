@@ -14,4 +14,8 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="OneWare.Vcd.Parser.UnitTests"/>
+    </ItemGroup>
+
 </Project>

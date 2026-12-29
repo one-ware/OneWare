@@ -15,6 +15,10 @@
 - Cleaner status bar: it no longer is a strip in the accent color, and only shows what applies to the open file
 - The browser version works again and highlights VHDL and Verilog
 - New splash screen
+- VCD files load many times faster, and use several threads by default
+- FST and GHW files open in the waveform viewer instead of GTKWave. GHW files also show enumerations, records and arrays.
+  GTKWave is still available in the context menu of the file
+- Fixed VCD files from Icarus Verilog and Verilator that did not open or showed `x` and `z` as `0`
 - Added a "System" theme that follows the operating system, and a selectable accent color
 - Extensions that use functions missing in this version are now detected before they are loaded, and the report
   lists what is missing

@@ -214,6 +214,14 @@ public class WaveFormViewModel : ObservableObject
 
     public string CursorText => TimeHelper.FormatTime(CursorOffset, TimeScale, ViewPortWidth);
 
+    /// <summary>
+    ///     Updates the values at the marker. Call this after values were loaded.
+    /// </summary>
+    public void RefreshMarkerValues()
+    {
+        SetSignalMarkerValues(MarkerOffset);
+    }
+
     private void SetSignalMarkerValues(long offset)
     {
         foreach (var s in Signals) SetSignalMarkerValue(s, offset);

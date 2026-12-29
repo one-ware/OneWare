@@ -335,7 +335,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
         {
             _ = serviceProvider.Resolve<GtkWaveService>().OpenInGtkWaveAsync(x);
             return true;
-        }, ".ghw", ".fst", ".lxt");
+        }, ".lxt");
         
         fpgaService.RegisterProjectEntryModification(x =>
         {

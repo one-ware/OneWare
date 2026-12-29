@@ -66,6 +66,7 @@ public class WebStudioApp : StudioApp
 
                 if (vm is VcdViewModel vcdViewModel)
                 {
+                    await vcdViewModel.DefinitionLoaded;
                     var signals = vcdViewModel.Scopes.SelectMany(x => x.Signals);
                     foreach (var s in signals) vcdViewModel.AddSignal(s);
                 }

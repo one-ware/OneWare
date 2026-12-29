@@ -16,7 +16,7 @@ that the IDE has open loses the edit on the next save.
 
 ```jsonc
 {
-  "include": ["*.vhd", "*.vhdl", "*.v", "*.vcd", "vhdl_ls.toml"],
+  "include": ["*.vhd", "*.vhdl", "*.v", "*.vcd", "*.fst", "*.ghw", "vhdl_ls.toml"],
   "exclude": ["build"],
   "toolchain": "yosys",
   "loader": "openFpgaLoader",

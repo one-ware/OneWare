@@ -215,7 +215,7 @@ public class Wave : Control
                     endPoint = endPointMid;
                     break;
                 case StdLogic[] stdLogicArray:
-                    if (stdLogicArray.Contains(StdLogic.U))
+                    if (stdLogicArray.Contains(StdLogic.U) || stdLogicArray.Contains(StdLogic.X))
                         currentPen = xPen;
                     else if (stdLogicArray.Contains(StdLogic.Z))
                         currentPen = zPen;

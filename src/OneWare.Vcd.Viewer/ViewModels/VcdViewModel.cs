@@ -31,6 +31,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
     private int _loadingThreads;
 
+    private IWaveformReader? _reader;
     private VcdFile? _vcdFile;
     private bool _waitLiveExecution;
 
@@ -84,6 +85,11 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
     public WaveFormViewModel WaveFormViewer { get; } = new();
 
+    /// <summary>
+    ///     Completes when <see cref="Scopes" /> is filled. The values can still be loading then.
+    /// </summary>
+    public Task DefinitionLoaded { get; private set; } = Task.CompletedTask;
+
     public override string CloseWarningMessage =>
         $"Do you want to save the current view to the file {Path.GetFileName(FullPath)}? All added signals will be opened automatically next time!";
 
@@ -128,6 +134,9 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
     {
         Reset();
 
+        var definitionLoaded = new TaskCompletionSource();
+        DefinitionLoaded = definitionLoaded.Task;
+
         IsLoading = true;
         _cancellationTokenSource = new CancellationTokenSource();
 
@@ -137,7 +146,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         {
             var live = _isLiveExecution;
             var token = _cancellationTokenSource.Token;
-            LoadingFailed = !await LoadInternalAsync(token);
+            LoadingFailed = !await LoadInternalAsync(definitionLoaded, token);
 
             WaveFormViewer.LoadingMarkerOffset = long.MaxValue;
 
@@ -158,6 +167,12 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         {
             ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
             LoadingFailed = true;
+            WaveFormViewer.LoadingMarkerOffset = long.MaxValue;
+            SetTitle(0);
+        }
+        finally
+        {
+            definitionLoaded.TrySetResult();
         }
 
         IsLoading = false;
@@ -168,7 +183,8 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         return true;
     }
 
-    private async Task<bool> LoadInternalAsync(CancellationToken cancellationToken)
+    private async Task<bool> LoadInternalAsync(TaskCompletionSource definitionLoaded,
+        CancellationToken cancellationToken)
     {
         var context = !WaveFormViewer.Signals.Any()
             ? await VcdContextManager.LoadContextAsync(GetSaveFilePath(FullPath))
@@ -178,16 +194,33 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
         if (cancellationToken.IsCancellationRequested) return false;
 
-        var parseLock = LoadingThreads > 1 ? new Lock() : null;
+        var path = FullPath;
+        var (reader, vcdFile) = await Task.Run(() =>
+        {
+            var newReader = WaveformReader.Open(path);
+            return (newReader, newReader.ReadDefinition());
+        }, cancellationToken);
 
-        _vcdFile = VcdParser.ParseVcdDefinition(FullPath, parseLock);
+        if (cancellationToken.IsCancellationRequested) return false;
+
+        _reader = reader;
+        _vcdFile = vcdFile;
+
+        // Some simulators write the signals of the top level without a scope
+        if (_vcdFile.Definition.Signals.Count > 0)
+        {
+            var topScope = new VcdScope(_vcdFile.Definition, Path.GetFileNameWithoutExtension(path).Replace(' ', '_'));
+            topScope.Signals.AddRange(_vcdFile.Definition.Signals);
+            Scopes.Add(new VcdScopeModel(topScope));
+        }
 
         Scopes.AddRange(_vcdFile.Definition.Scopes.Where(x => x.Signals.Count != 0 || x.Scopes.Count != 0)
             .Select(x => new VcdScopeModel(x)));
+        definitionLoaded.TrySetResult();
 
         WaveFormViewer.TimeScale = _vcdFile.Definition.TimeScale;
 
-        var lastTime = !_isLiveExecution ? await VcdParser.TryFindLastTime(FullPath) : 0;
+        var lastTime = !_isLiveExecution ? await reader.FindLastTimeAsync() : 0;
 
         if (cancellationToken.IsCancellationRequested) return false;
 
@@ -210,38 +243,70 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
             ApplyContext(context, _vcdFile.Definition.SignalRegister);
         }
 
-        if (lastTime.HasValue) WaveFormViewer.Max = lastTime.Value;
-
-        //Check if a process is writing to this VCD to disable multicore parsing
-        var useThreads = _isLiveExecution ? 1 : _loadingThreads;
+        // Without a known last time, the maximum grows while loading
+        WaveFormViewer.Max = lastTime ?? 0;
 
         //Progress Handling
-        var progressParts = new int[LoadingThreads];
-        var progress = new Progress<(int part, int progress)>(x =>
-        {
-            if (x.part < progressParts.Length) progressParts[x.part] = x.progress;
-        });
+        var currentProgress = 0;
+        var progress = new Progress<int>(x => currentProgress = x);
 
         var disposable = DispatcherTimer.Run(() =>
             {
                 if (cancellationToken.IsCancellationRequested) return false;
 
-                var progressAverage = (int)progressParts.Average();
-                ReportProgress(progressAverage);
+                ReportProgress(currentProgress);
                 return true;
             }, TimeSpan.FromMilliseconds(100), DispatcherPriority.MaxValue)
             .DisposeWith(_compositeDisposable);
 
-        await VcdParser.ReadSignalsAsync(FullPath, _vcdFile, progress, cancellationToken, useThreads,
-            parseLock);
+        try
+        {
+            await reader.ReadSignalsAsync(progress, LoadingThreads, _isLiveExecution && reader.SupportsLive,
+                cancellationToken);
+            await reader.LoadSignalsAsync(WaveFormViewer.Signals.Select(x => x.Signal).ToArray(), cancellationToken);
+        }
+        finally
+        {
+            disposable.Dispose();
 
-        disposable.Dispose();
-
-        if (_vcdFile != null)
-            foreach (var (_, s) in _vcdFile.Definition.SignalRegister)
-                s.Invalidate();
+            // Damaged files show the values that could be read
+            if (!cancellationToken.IsCancellationRequested) ShowLoadedValues();
+        }
 
         return true;
+    }
+
+    private void ShowLoadedValues()
+    {
+        if (_vcdFile?.Definition.GetLastChangeTime() is { } lastTime && lastTime > WaveFormViewer.Max)
+            WaveFormViewer.Max = lastTime;
+
+        foreach (var signal in WaveFormViewer.Signals) signal.Signal.Invalidate();
+        WaveFormViewer.RefreshMarkerValues();
+    }
+
+    /// <summary>
+    ///     Loads the values of added signals, for formats that do not load all values.
+    /// </summary>
+    private async Task LoadAddedSignalsAsync(params IVcdSignal[] signals)
+    {
+        if (_reader is not { } reader) return;
+
+        var token = _cancellationTokenSource.Token;
+        try
+        {
+            await reader.LoadSignalsAsync(signals, token);
+            if (!token.IsCancellationRequested) ShowLoadedValues();
+        }
+        catch (OperationCanceledException)
+        {
+            // The file was closed or is loaded again
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
+            LoadingFailed = true;
+        }
     }
 
     private void ApplyContext(VcdContext context, IReadOnlyDictionary<string, IVcdSignal> signalRegister)
@@ -302,6 +367,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         WaveFormViewer.Signals.Clear();
         ApplyContext(context, _vcdFile.Definition.SignalRegister);
         MarkIfDirty();
+        await LoadAddedSignalsAsync(WaveFormViewer.Signals.Select(x => x.Signal).ToArray());
     }
 
     private void ReportProgress(int progress)
@@ -310,17 +376,11 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
         SetTitle(progress);
 
-        if (_vcdFile.Definition.ChangeTimes.Count != 0)
-        {
-            if (_vcdFile.Definition.ChangeTimes.LastOrDefault() > WaveFormViewer.Max)
-                WaveFormViewer.Max = _vcdFile.Definition.ChangeTimes.Last();
+        if (_vcdFile.Definition.GetLastChangeTime() is not { } lastTime) return;
 
-            foreach (var (_, signal) in _vcdFile.Definition.SignalRegister)
-            {
-                signal.Invalidate();
-                WaveFormViewer.LoadingMarkerOffset = _vcdFile.Definition.ChangeTimes.Last();
-            }
-        }
+        if (lastTime > WaveFormViewer.Max) WaveFormViewer.Max = lastTime;
+        WaveFormViewer.LoadingMarkerOffset = lastTime;
+        foreach (var signal in WaveFormViewer.Signals) signal.Signal.Invalidate();
     }
 
     private void SetTitle(int progress)
@@ -335,6 +395,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
     {
         WaveFormViewer.AddSignal(signal);
         MarkIfDirty();
+        _ = LoadAddedSignalsAsync(signal);
     }
 
     protected override void Reset()
@@ -350,6 +411,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         Scopes.Clear();
 
         _vcdFile = null;
+        _reader = null;
     }
 
     public override async Task<bool> SaveAsync()

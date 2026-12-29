@@ -136,7 +136,7 @@ public class VerilatorSimulator : IFpgaSimulator
 
         if (waveform == null) return;
 
-        if (Path.GetExtension(waveform).Equals(".vcd", StringComparison.OrdinalIgnoreCase))
+        if (Path.GetExtension(waveform).ToLowerInvariant() is ".vcd" or ".fst")
             _ = await _mainDockService.OpenFileAsync(waveform);
         else
             _ = _gtkWaveService.OpenInGtkWaveAsync(waveform);

@@ -1,4 +1,4 @@
-﻿namespace OneWare.Vcd.Parser.Data;
+namespace OneWare.Vcd.Parser.Data;
 
 public enum VcdLineType
 {
@@ -8,5 +8,6 @@ public enum VcdLineType
     Vector,
     Real,
     Event,
-    Parameter
+    Parameter,
+    String
 }
