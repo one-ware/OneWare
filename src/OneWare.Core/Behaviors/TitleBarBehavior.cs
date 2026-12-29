@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using OneWare.Essentials.Controls;
 
 namespace OneWare.Core.Behaviors;
 
@@ -16,6 +17,9 @@ public static class TitleBarBehavior
 
     public static readonly AttachedProperty<bool> IsEnabledProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("IsEnabled", typeof(TitleBarBehavior));
+
+    public static readonly AttachedProperty<bool> HideInAdvancedWindowProperty =
+        AvaloniaProperty.RegisterAttached<Control, bool>("HideInAdvancedWindow", typeof(TitleBarBehavior));
 
     private static readonly AttachedProperty<PointerPressedEventArgs?> PressedProperty =
         AvaloniaProperty.RegisterAttached<Control, PointerPressedEventArgs?>("Pressed", typeof(TitleBarBehavior));
@@ -34,6 +38,27 @@ public static class TitleBarBehavior
             control.PointerMoved += OnMoved;
             control.PointerReleased += OnReleased;
         });
+
+        HideInAdvancedWindowProperty.Changed.AddClassHandler<Control>((control, e) =>
+        {
+            control.AttachedToVisualTree -= HideInAdvancedWindow;
+            if (e.GetNewValue<bool>()) control.AttachedToVisualTree += HideInAdvancedWindow;
+        });
+    }
+
+    public static bool GetHideInAdvancedWindow(Control control)
+    {
+        return control.GetValue(HideInAdvancedWindowProperty);
+    }
+
+    public static void SetHideInAdvancedWindow(Control control, bool value)
+    {
+        control.SetValue(HideInAdvancedWindowProperty, value);
+    }
+
+    private static void HideInAdvancedWindow(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is Control control) control.IsVisible = FindWindow(control) is not AdvancedWindow;
     }
 
     public static bool GetIsEnabled(Control control)

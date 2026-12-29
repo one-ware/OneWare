@@ -27,23 +27,26 @@ public class AdvancedHostWindow : HostWindow
             if (args.Key == Key.F11)
             {
                 if (WindowState == WindowState.FullScreen)
-                {
                     WindowState = _lastWindowState;
-                    Classes.Remove("FullScreen");
-                }
                 else
-                {
-                    _lastWindowState = WindowState;
                     WindowState = WindowState.FullScreen;
-                    Classes.Add("FullScreen");
-                }
             }
             else if (args.Key == Key.Escape && WindowState == WindowState.FullScreen)
             {
                 WindowState = _lastWindowState;
-                Classes.Remove("FullScreen");
             }
         };
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != WindowStateProperty) return;
+
+        // Also reached with the caption button, not only with F11
+        var isFullScreen = change.GetNewValue<WindowState>() == WindowState.FullScreen;
+        if (isFullScreen) _lastWindowState = change.GetOldValue<WindowState>();
+        Classes.Set("FullScreen", isFullScreen);
     }
 
     protected override Type StyleKeyOverride => typeof(HostWindow);

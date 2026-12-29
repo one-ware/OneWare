@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using DynamicData.Binding;
@@ -135,6 +136,7 @@ public partial class MainWindow : AdvancedWindow
     // The caption buttons are drawn on top of the title bar
     private Thickness GetCaptionButtonMargin()
     {
+        if (ShowFullScreenButtons) return new Thickness(0, 0, 90, 0);
         if (!IsExtendedIntoWindowDecorations || WindowState == WindowState.FullScreen) return default;
         return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
             ? new Thickness(70, 0, 0, 0)
@@ -144,15 +146,17 @@ public partial class MainWindow : AdvancedWindow
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty || change.Property == IsExtendedIntoWindowDecorationsProperty)
+        if (change.Property == ShowFullScreenButtonsProperty || change.Property == WindowStateProperty ||
+            change.Property == IsExtendedIntoWindowDecorationsProperty)
             UpdateTitleBar();
+    }
 
-        if (change.Property == WindowStateProperty)
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                //ExtendClientAreaTitleBarHeightHint = WindowState is WindowState.Maximized or WindowState.FullScreen ? 37 : 30;
-                BottomStatusRow.CornerRadius = WindowState == WindowState.Maximized
-                    ? new CornerRadius(0)
-                    : PlatformHelper.WindowsCornerRadiusBottom;
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e is not { Key: Key.F11, KeyModifiers: KeyModifiers.None }) return;
+        ToggleFullScreen();
+        e.Handled = true;
     }
 
     private void RefreshNativeMenu()

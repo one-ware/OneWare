@@ -48,6 +48,8 @@
 - Redesigned the notifications that slide in: compact cards with an icon for the type and a bar for the remaining
   time. They stay open while the pointer is over them
 - Fixed errors about unmatched paths when switching the Git branch while comparison tabs are open
+- F11 toggles full screen. The title bar no longer covers the tool windows there and has a button to leave it
+- Windows no longer have rounded corners while they are maximized, snapped or in full screen
 - Fixed a crash at startup when a recent project has a very long name
 - Fixed changes in large files not being marked as unsaved
 - Fixed removed keyboard shortcuts coming back after a restart

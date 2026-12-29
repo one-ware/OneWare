@@ -106,12 +106,6 @@ internal abstract class Program
                 ForceDrawnDecorations = useDrawnDecorations
 #pragma warning restore AVALONIA_WAYLAND_FORCE_CSD
             })
-            .With(new Win32PlatformOptions
-            {
-                WinUICompositionBackdropCornerRadius = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-                    ? Environment.OSVersion.Version.Build >= 22000 ? 8 : 0
-                    : 0
-            })
             .With(new MacOSPlatformOptions())
             .WithOneWareFonts()
             .LogToTrace();

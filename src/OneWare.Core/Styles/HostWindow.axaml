@@ -9,16 +9,14 @@
         <Setter Property="TransparencyLevelHint" Value="Transparent" />
         <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderThickness}" />
-        <Setter Property="CornerRadius" Value="{x:Static helpers:PlatformHelper.WindowsCornerRadius}" />
         <Setter Property="Template">
             <ControlTemplate>
                 <Panel>
                     <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{DynamicResource ThemeBorderLowBrush}"
-                            BorderThickness="{DynamicResource ThemeBorderThickness}"
-                            IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}" />
+                            BorderThickness="{x:Static helpers:PlatformHelper.WindowBorderThickness}"
+                            IsHitTestVisible="False" />
                     <Panel Background="{DynamicResource ThemeControlTransparentBrush}"
                            Margin="{TemplateBinding WindowDecorationMargin}" />
                     <VisualLayerManager Name="PART_VisualLayerManager">

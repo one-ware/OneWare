@@ -142,40 +142,44 @@
                         </WindowDrawnDecorationsContent.Overlay>
 
                         <WindowDrawnDecorationsContent.FullscreenPopover>
-                            <Panel Height="30"
-                                   VerticalAlignment="Top"
-                                   Background="{DynamicResource ThemeAccentBrush}"
-                                   WindowDecorationProperties.ElementRole="DecorationsElement">
-                                <TextBlock Text="{TemplateBinding Title}"
-                                           VerticalAlignment="Center"
-                                           Foreground="{DynamicResource HighlightForegroundBrush}"
-                                           Margin="12,0,0,0" />
-                                <StackPanel HorizontalAlignment="Right"
-                                            Orientation="Horizontal"
-                                            Spacing="2"
-                                            TextElement.FontSize="{DynamicResource FontSizeSmall}">
-                                    <Button x:Name="PART_PopoverFullScreenButton"
-                                            Theme="{StaticResource OneWareCaptionButton}"
-                                            WindowDecorationProperties.ElementRole="FullScreenButton">
-                                        <Viewbox Width="11" Margin="2">
-                                            <Path Stretch="UniformToFill"
-                                                  Fill="{DynamicResource HighlightForegroundBrush}"
-                                                  Data="M205 1024h819v-819h-205v469l-674 -674l-145 145l674 674h-469v205zM1374 1229h469v-205h-819v819h205v-469l674 674l145 -145z" />
-                                        </Viewbox>
-                                    </Button>
-                                    <Button x:Name="PART_PopoverCloseButton"
-                                            Background="{DynamicResource ErrorBrush}"
-                                            BorderBrush="{DynamicResource ErrorBrush}"
-                                            Theme="{StaticResource OneWareCaptionButton}"
-                                            WindowDecorationProperties.ElementRole="CloseButton"
-                                            AutomationProperties.Name="Close">
-                                        <Viewbox Width="11" Margin="2">
-                                            <Path Stretch="UniformToFill"
-                                                  Fill="{DynamicResource HighlightForegroundBrush}"
-                                                  Data="M1169 1024l879 -879l-145 -145l-879 879l-879 -879l-145 145l879 879l-879 879l145 145l879 -879l879 879l145 -145z" />
-                                        </Viewbox>
-                                    </Button>
-                                </StackPanel>
+                            <Panel>
+                                <!-- AdvancedWindow keeps its title bar in full screen, this would cover it -->
+                                <Panel Height="30"
+                                       VerticalAlignment="Top"
+                                       behaviors:TitleBarBehavior.HideInAdvancedWindow="True"
+                                       Background="{DynamicResource ThemeAccentBrush}"
+                                       WindowDecorationProperties.ElementRole="DecorationsElement">
+                                    <TextBlock Text="{TemplateBinding Title}"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource HighlightForegroundBrush}"
+                                               Margin="12,0,0,0" />
+                                    <StackPanel HorizontalAlignment="Right"
+                                                Orientation="Horizontal"
+                                                Spacing="2"
+                                                TextElement.FontSize="{DynamicResource FontSizeSmall}">
+                                        <Button x:Name="PART_PopoverFullScreenButton"
+                                                Theme="{StaticResource OneWareCaptionButton}"
+                                                WindowDecorationProperties.ElementRole="FullScreenButton">
+                                            <Viewbox Width="11" Margin="2">
+                                                <Path Stretch="UniformToFill"
+                                                      Fill="{DynamicResource HighlightForegroundBrush}"
+                                                      Data="M205 1024h819v-819h-205v469l-674 -674l-145 145l674 674h-469v205zM1374 1229h469v-205h-819v819h205v-469l674 674l145 -145z" />
+                                            </Viewbox>
+                                        </Button>
+                                        <Button x:Name="PART_PopoverCloseButton"
+                                                Background="{DynamicResource ErrorBrush}"
+                                                BorderBrush="{DynamicResource ErrorBrush}"
+                                                Theme="{StaticResource OneWareCaptionButton}"
+                                                WindowDecorationProperties.ElementRole="CloseButton"
+                                                AutomationProperties.Name="Close">
+                                            <Viewbox Width="11" Margin="2">
+                                                <Path Stretch="UniformToFill"
+                                                      Fill="{DynamicResource HighlightForegroundBrush}"
+                                                      Data="M1169 1024l879 -879l-145 -145l-879 879l-879 -879l-145 145l879 879l-879 879l145 145l879 -879l879 879l145 -145z" />
+                                            </Viewbox>
+                                        </Button>
+                                    </StackPanel>
+                                </Panel>
                             </Panel>
                         </WindowDrawnDecorationsContent.FullscreenPopover>
                     </WindowDrawnDecorationsContent>

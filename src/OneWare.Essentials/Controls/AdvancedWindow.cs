@@ -28,6 +28,18 @@ public class AdvancedWindow : Window
     public static readonly StyledProperty<double> TitleBarHeightProperty =
         AvaloniaProperty.Register<AdvancedWindow, double>(nameof(TitleBarHeight), 30);
 
+    public static readonly DirectProperty<AdvancedWindow, double> FullScreenTitleBarHeightProperty =
+        AvaloniaProperty.RegisterDirect<AdvancedWindow, double>(nameof(FullScreenTitleBarHeight),
+            x => x.FullScreenTitleBarHeight);
+
+    public static readonly DirectProperty<AdvancedWindow, bool> ShowFullScreenButtonsProperty =
+        AvaloniaProperty.RegisterDirect<AdvancedWindow, bool>(nameof(ShowFullScreenButtons),
+            x => x.ShowFullScreenButtons);
+
+    private double _fullScreenTitleBarHeight;
+    private bool _showFullScreenButtons;
+    private WindowState _stateBeforeFullScreen;
+
     public AdvancedWindow()
     {
 
@@ -87,18 +99,52 @@ public class AdvancedWindow : Window
         set => SetValue(TitleBarHeightProperty, value);
     }
 
+    /// <summary>
+    ///     Space above the content for the title bar in full screen, where the window decorations don't reserve any.
+    /// </summary>
+    public double FullScreenTitleBarHeight
+    {
+        get => _fullScreenTitleBarHeight;
+        private set => SetAndRaise(FullScreenTitleBarHeightProperty, ref _fullScreenTitleBarHeight, value);
+    }
+
+    /// <summary>
+    ///     True in full screen, where the caption buttons are hidden. macOS shows its own when the pointer is at the top.
+    /// </summary>
+    public bool ShowFullScreenButtons
+    {
+        get => _showFullScreenButtons;
+        private set => SetAndRaise(ShowFullScreenButtonsProperty, ref _showFullScreenButtons, value);
+    }
+
+    /// <summary>
+    ///     Enters full screen, or goes back to the state the window had before.
+    /// </summary>
+    public void ToggleFullScreen()
+    {
+        WindowState = WindowState == WindowState.FullScreen ? _stateBeforeFullScreen : WindowState.FullScreen;
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TitleBarHeightProperty ||
-            (change.Property == WindowStateProperty && RuntimeInformation.IsOSPlatform(OSPlatform.Windows)))
+
+        if (change.Property == WindowStateProperty && change.GetNewValue<WindowState>() == WindowState.FullScreen)
+            _stateBeforeFullScreen = change.GetOldValue<WindowState>() == WindowState.Maximized
+                ? WindowState.Maximized
+                : WindowState.Normal;
+
+        if (change.Property == TitleBarHeightProperty) ExtendClientAreaTitleBarHeightHint = TitleBarHeight;
+
+        if (change.Property == TitleBarHeightProperty || change.Property == WindowStateProperty ||
+            change.Property == WindowDecorationMarginProperty ||
+            change.Property == IsExtendedIntoWindowDecorationsProperty)
         {
-            // Maximized windows extend 7px beyond the screen edge on Windows
-            var offScreen = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) &&
-                            WindowState is WindowState.Maximized or WindowState.FullScreen
-                ? 7
+            var isFullScreen = WindowState == WindowState.FullScreen;
+            ShowFullScreenButtons = isFullScreen && !RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+            FullScreenTitleBarHeight = isFullScreen && IsExtendedIntoWindowDecorations
+                ? Math.Max(0, TitleBarHeight - WindowDecorationMargin.Top)
                 : 0;
-            ExtendClientAreaTitleBarHeightHint = TitleBarHeight + offScreen;
         }
     }
 

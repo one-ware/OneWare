@@ -215,6 +215,11 @@ wide, with 26 px buttons and 16 px icons like in the title bar.
 - `TitleBarBehavior` moves the window and maximizes it on double click. Avalonia hands every press on an element with the
   role `TitleBar` to the window manager, so double clicks would not arrive.
 
+On Windows 11 the system draws the border and rounds the corners, and leaves both out while a window is snapped or
+maximized. Do not set a `CornerRadius` on windows or on content at their edges.
+
+`AdvancedWindow` keeps its title bar in full screen, with buttons to leave it and to close the window.
+
 Views must leave the space of the caption buttons free and must not assume that the window has a system title bar.
 
 ### Inputs and lists

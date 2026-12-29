@@ -16,7 +16,6 @@
                             Title="{Binding Title}"
                             WindowStartupLocation="CenterScreen"
                             Background="{DynamicResource ThemeBackgroundBrush}"
-                            xmlns:helpers="clr-namespace:OneWare.Essentials.Helpers;assembly=OneWare.Essentials"
                             xmlns:coreControls="clr-namespace:OneWare.Core.ViewModels.Controls"
                             xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
                             xmlns:viewmodels="clr-namespace:OneWare.Core.ViewModels.Windows"
@@ -35,7 +34,6 @@
 
     <sdkControls:AdvancedWindow.BottomContent>
         <Border Name="BottomStatusRow" Padding="2"
-                CornerRadius="{x:Static helpers:PlatformHelper.WindowsCornerRadiusBottom}"
                 Classes="statusbar">
             <DockPanel Height="20" HorizontalAlignment="Stretch" LastChildFill="False">
                 <!--Left elements-->
