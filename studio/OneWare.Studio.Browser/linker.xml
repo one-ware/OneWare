@@ -22,5 +22,7 @@
   <assembly fullname="OneWare.UniversalFpgaProjectSystem" preserve="all" />
   <assembly fullname="OneWare.Updater" preserve="all" />
   <assembly fullname="OneWare.Vcd.Viewer" preserve="all" />
+  <assembly fullname="OneWare.Verilog" preserve="all" />
+  <assembly fullname="OneWare.Vhdl" preserve="all" />
   <assembly fullname="OneWare.WaveFormViewer" preserve="all" />
 </linker>

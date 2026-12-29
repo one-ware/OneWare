@@ -188,6 +188,15 @@ dotnet build OneWare.slnx
 dotnet test OneWare.slnx
 ```
 
+The browser version (`studio/OneWare.Studio.Browser`) uses threads for syntax highlighting:
+
+- It needs the `wasm-tools` workload, which `dotnet workload restore` installs.
+- The web server has to send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`,
+  see `wwwroot/.htaccess`. Without them the page shows a message instead of the app. The `Publish Studio Web` workflow
+  does not upload `.htaccess`, so the headers have to be set up on the server.
+- Language servers and other tools are separate processes and are not available. Modules check
+  `OperatingSystem.IsBrowser()` before they register them.
+
 - CI (`.github/workflows/test.yml`) builds the solution and runs all tests on every pull request.
 - Package versions are managed centrally in `build/props/` and updated by Dependabot.
 - Releases are cut by maintainers: `StudioVersion` in `build/props/Base.props`, the release entry in
