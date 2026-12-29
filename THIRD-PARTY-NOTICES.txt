@@ -200,8 +200,8 @@ COMPONENTS UNDER THE MIT LICENSE
   - OmniSharp.Extensions.LanguageClient 0.19.9
   - OmniSharp.Extensions.LanguageProtocol 0.19.9
   - OmniSharp.Extensions.LanguageServer.Shared 0.19.9
-  - OneWare.AvaloniaEdit 12.1.0
-  - OneWare.AvaloniaEdit.TextMate 12.1.0
+  - OneWare.AvaloniaEdit 12.1.1
+  - OneWare.AvaloniaEdit.TextMate 12.1.1
   - OneWare.ColorDocument.Avalonia 12.1.0
   - OneWare.ColorTextBlock.Avalonia 12.1.0
   - OneWare.Markdown.Avalonia.Svg 12.1.0

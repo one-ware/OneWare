@@ -86,8 +86,8 @@
         <OneWareHostPackage Include="Nerdbank.Streams" Version="2.13.16"/>
         <OneWareHostPackage Include="Newtonsoft.Json" Version="13.0.4"/>
         <OneWareHostPackage Include="NWayland" Version="0.11.0"/>
-        <OneWareHostPackage Include="OneWare.AvaloniaEdit.TextMate" Version="12.1.0"/>
-        <OneWareHostPackage Include="OneWare.AvaloniaEdit" Version="12.1.0"/>
+        <OneWareHostPackage Include="OneWare.AvaloniaEdit.TextMate" Version="12.1.1"/>
+        <OneWareHostPackage Include="OneWare.AvaloniaEdit" Version="12.1.1"/>
         <OneWareHostPackage Include="OneWare.ColorDocument.Avalonia" Version="12.1.0"/>
         <OneWareHostPackage Include="OneWare.ColorTextBlock.Avalonia" Version="12.1.0"/>
         <OneWareHostPackage Include="OneWare.Markdown.Avalonia.Svg" Version="12.1.0"/>
