@@ -9,5 +9,10 @@ public enum VcdLineType
     Real,
     Event,
     Parameter,
-    String
+    String,
+
+    /// <summary>
+    ///     A record or array, see <see cref="VcdCompositeSignal" />.
+    /// </summary>
+    Composite
 }

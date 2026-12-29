@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -18,6 +19,7 @@ public partial class WaveFormView : UserControl
 {
     private const double DragThreshold = 3;
 
+    private GridLength _objectViewWidth = new(260);
     private bool _pointerPressed;
     private bool _dragging;
     private double _pressedX;
@@ -104,7 +106,26 @@ public partial class WaveFormView : UserControl
 
     private void Initialize(WaveFormViewModel vm)
     {
+        if (_viewModel != null) _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel = vm;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateObjectViewWidth();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WaveFormViewModel.IsObjectViewVisible)) UpdateObjectViewWidth();
+    }
+
+    private void UpdateObjectViewWidth()
+    {
+        var column = TopPartGrid.ColumnDefinitions[^1];
+        var isVisible = _viewModel?.IsObjectViewVisible ?? false;
+        if (isVisible == column.Width.Value > 0) return;
+
+        if (!isVisible) _objectViewWidth = column.Width;
+        column.MinWidth = isVisible ? 120 : 0;
+        column.Width = isVisible ? _objectViewWidth : new GridLength(0);
     }
 
     private void OnLoaded(object? sender, RoutedEventArgs e)

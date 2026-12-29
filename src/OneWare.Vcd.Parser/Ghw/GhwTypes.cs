@@ -1,3 +1,5 @@
+using OneWare.Vcd.Parser.Data;
+
 namespace OneWare.Vcd.Parser.Ghw;
 
 /// <summary>
@@ -20,6 +22,11 @@ internal enum GhwScalarKind
 internal sealed record GhwScalar(GhwScalarKind Kind, string[] Literals) : GhwType
 {
     public bool IsStdLogic { get; set; }
+
+    /// <summary>
+    ///     Units of a physical type, from the smallest to the largest.
+    /// </summary>
+    public IReadOnlyList<VcdUnit> Units { get; init; } = [];
 
     /// <summary>
     ///     Whether the type is shown as wave and not as text.

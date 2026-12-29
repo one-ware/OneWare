@@ -65,6 +65,8 @@ internal sealed class ChangeBatch(VcdSignalBase[] signals)
                 signals[index].Append(_buffers[index]!, firstIndex, previousIndex);
                 _buffers[index]!.Clear();
             }
+
+            definition.DataRevision++;
         }
 
         _usedSignals.Clear();
