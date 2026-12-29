@@ -119,7 +119,7 @@ public class AiFileEditServiceTests
         {
             var type = targetMethod!.ReturnType;
             if (type == typeof(void)) return null;
-            if (type == typeof(Dictionary<string, IExtendedDocument>)) return new Dictionary<string, IExtendedDocument>();
+            if (type == typeof(IReadOnlyDictionary<string, IExtendedDocument>)) return new Dictionary<string, IExtendedDocument>();
             return type.IsValueType ? Activator.CreateInstance(type) : null;
         }
     }

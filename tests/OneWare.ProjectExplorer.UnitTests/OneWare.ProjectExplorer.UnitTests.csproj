@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <Import Project="..\..\build\props\XUnit.props"/>
+    <Import Project="..\..\build\props\Avalonia.props"/>
+    <Import Project="..\..\build\props\Avalonia.Headless.XUnit.props"/>
+    <Import Project="..\..\build\props\Avalonia.Themes.Simple.props"/>
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <OutputType>Library</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
         <IsPackable>False</IsPackable>
         <IsTestProject>True</IsTestProject>
         <Nullable>enable</Nullable>
@@ -13,6 +15,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\OneWare.ProjectExplorer\OneWare.ProjectExplorer.csproj"/>
+        <ProjectReference Include="..\..\src\OneWare.ProjectSystem\OneWare.ProjectSystem.csproj"/>
     </ItemGroup>
 
 </Project>

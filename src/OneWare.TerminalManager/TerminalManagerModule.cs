@@ -22,7 +22,7 @@ public class TerminalManagerModule : OneWareModuleBase
     {
         serviceProvider.Resolve<IMainDockService>()
             .RegisterLayoutExtension<ITerminalManagerService>(DockShowLocation.Bottom);
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("Terminal")
             {
                 Header = "Terminal",

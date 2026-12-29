@@ -1,8 +1,7 @@
 ﻿using System.Collections.ObjectModel;
+using System.IO.Enumeration;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading;
-using DynamicData;
 using Microsoft.Extensions.Logging;
 using OneWare.Essentials.Extensions;
 using OneWare.Essentials.Helpers;
@@ -20,6 +19,9 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
     private static readonly ExplorerNameComparer ExplorerNameComparer = ExplorerNameComparer.Instance;
 
     private CancellationTokenSource? _loadCancellation;
+
+    // Stays set until a load has finished, because a newer load may overtake the one that asked for it
+    private bool _removeExcluded;
 
     protected ProjectFolder(string header, IProjectFolder? topFolder) : base(header,
         topFolder)
@@ -42,7 +44,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         {
             IsExpanded = false;
 
-            if (!Root.IsPathIncluded(FullPath))
+            if (!Root.IsPathIncluded(RelativePath))
             {
                 TopFolder?.Remove(this);
             }
@@ -96,6 +98,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
             }
         }
 
+        SetIsHidden(projFile, HiddenFiles.IsHidden(fullPath));
         Insert(projFile);
         return projFile;
     }
@@ -109,7 +112,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
             if (SearchEntries(folderName) is ProjectFolder existing)
                 return existing.AddFolder(relativePath.Remove(0, folderName.Length + 1), createNew);
 
-            var created = AddFolder(folderName, createNew);
+            var created = AddFolder(folderName);
             return created.AddFolder(relativePath.Remove(0, folderName.Length + 1), createNew);
         }
 
@@ -136,6 +139,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
 
         var pf = ConstructNewProjectFolder(relativePath, this);
 
+        SetIsHidden(pf, HiddenFiles.IsHidden(fullPath));
         Insert(pf);
         return pf;
     }
@@ -170,27 +174,28 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
     {
         Children ??= new ObservableCollection<IProjectExplorerNode>();
 
-        //Insert in correct posiion
-        var inserted = false;
-        for (var i = 0; i < Children.Count; i++)
+        // Entries usually arrive in order, so check the end first
+        var index = Children.Count;
+        if (index > 0 && CompareEntries(entry, Children[^1]) < 0)
         {
-            if (Children[i] is IProjectEntry && ((entry is ProjectFolder && Children[i] is not ProjectFolder) ||
-                                                 (entry is ProjectFolder && Children[i] is ProjectFolder &&
-                                                  ExplorerNameComparer.Compare(entry.Header, Children[i].Header) <=
-                                                  0) ||
-                                                 //Insert if both are folders
-                                                 (entry is not ProjectFolder && Children[i] is not ProjectFolder &&
-                                                  ExplorerNameComparer.Compare(entry.Header, Children[i].Header) <= 0)))
-                //Insert if both are files
-            {
-                Children.Insert(i, entry);
-                inserted = true;
-                break;
-            }
+            index = 0;
+            while (CompareEntries(entry, Children[index]) > 0) index++;
         }
 
-        if (!inserted) Children.Add(entry);
+        Children.Insert(index, entry);
         entry.TopFolder = this;
+    }
+
+    private static int CompareEntries(IProjectExplorerNode x, IProjectExplorerNode y)
+    {
+        // Folders first
+        var result = (x is ProjectFolder ? 0 : 1).CompareTo(y is ProjectFolder ? 0 : 1);
+        return result != 0 ? result : ExplorerNameComparer.Compare(x.Header, y.Header);
+    }
+
+    private static void SetIsHidden(IProjectEntry entry, bool isHidden)
+    {
+        if (entry is ProjectEntry projectEntry) projectEntry.IsHidden = isHidden;
     }
 
     protected virtual IProjectFolder ConstructNewProjectFolder(string path, IProjectFolder topFolder)
@@ -207,26 +212,16 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
     {
         if (relativePath == null) return null;
 
-        if (!Root.IsPathIncluded(Path.Combine(RelativePath, relativePath)))
+        if (HiddenFiles.IsIgnoredPath(relativePath) ||
+            !Root.IsPathIncluded(Path.Combine(RelativePath, relativePath)))
             return null;
 
-        var visual = SearchEntries(relativePath);
-        if (visual != null) return visual;
+        if (GetLoadedEntry(relativePath) is { } loaded) return loaded;
 
         // Create it in the visual tree and return it.
         var fullPath = Path.Combine(FullPath, relativePath);
-        if (!File.Exists(fullPath)) return null;
-
-        var fileInfo = new FileInfo(fullPath);
-
-        if (fileInfo.Attributes.HasFlag(FileAttributes.Directory))
-        {
-            return AddFolder(relativePath);
-        }
-        else
-        {
-            return AddFile(relativePath);
-        }
+        if (Directory.Exists(fullPath)) return AddFolder(relativePath);
+        return File.Exists(fullPath) ? AddFile(relativePath) : null;
     }
 
     public virtual IProjectFile? GetFile(string? relativePath)
@@ -234,48 +229,63 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         return GetEntry(relativePath) as IProjectFile;
     }
 
-    public virtual IProjectFile? GetFolder(string? relativePath)
+    public virtual IProjectFolder? GetFolder(string? relativePath)
     {
-        return GetEntry(relativePath) as IProjectFile;
+        return GetEntry(relativePath) as IProjectFolder;
     }
 
     public virtual IEnumerable<string> GetFiles(string searchPattern = "*", bool recursive = true)
     {
-        var path = FullPath;
+        return GetFiles(searchPattern, recursive, false);
+    }
 
-        var options = new EnumerationOptions
-        {
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = recursive,
-        };
+    public virtual IEnumerable<string> GetFiles(string searchPattern, bool recursive, bool includeHidden)
+    {
+        var root = Root;
+        var fullPath = FullPath;
 
-        foreach (var file in Directory.EnumerateFiles(path, searchPattern, options))
+        foreach (var file in EnumerateEntries(searchPattern, recursive, includeHidden))
         {
-            var relativeToRoot = Path.GetRelativePath(Root.RootFolderPath, file);
-            if (Root.IsPathIncluded(relativeToRoot)) yield return Path.GetRelativePath(FullPath, file);
+            if (file.IsDirectory) continue;
+            if (root.IsPathIncluded(Path.GetRelativePath(root.RootFolderPath, file.FullPath)))
+                yield return Path.GetRelativePath(fullPath, file.FullPath);
         }
     }
 
     public IEnumerable<string> GetDirectories(string searchPattern = "*", bool recursive = true)
     {
-        var path = FullPath;
+        var root = Root;
+        var fullPath = FullPath;
 
-        var options = new EnumerationOptions
-        {
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = recursive,
-        };
+        foreach (var directory in EnumerateEntries(searchPattern, recursive, false))
+            if (directory.IsDirectory && ContainsIncludedFiles(root, directory.FullPath, false))
+                yield return Path.GetRelativePath(fullPath, directory.FullPath);
+    }
 
-        foreach (var directory in Directory.EnumerateDirectories(path, searchPattern, options))
-        {
-            // Check if there is any included file
-            if (!Root.IsPathIncluded(directory) && !Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                    .Any(x => Root.IsPathIncluded(Path.GetRelativePath(Root.RootFolderPath, x)))) continue;
+    private IEnumerable<HiddenFileEntry> EnumerateEntries(string searchPattern, bool recursive, bool includeHidden)
+    {
+        var root = Root;
+        // The pattern may start with a folder, e.g. src/*.vhd
+        var directory = Path.Combine(FullPath, Path.GetDirectoryName(searchPattern) ?? string.Empty);
+        var namePattern = Path.GetFileName(searchPattern);
 
-            yield return Path.GetRelativePath(FullPath, directory);
-        }
+        return HiddenFiles.Enumerate(directory, includeHidden, recursive
+                ? path => !root.IsDirectoryExcluded(Path.GetRelativePath(root.RootFolderPath, path))
+                : null)
+            .Where(x => namePattern is "*" or "*.*" ||
+                        FileSystemName.MatchesSimpleExpression(namePattern, Path.GetFileName(x.FullPath),
+                            !OperatingSystem.IsLinux()));
+    }
+
+    private static bool ContainsIncludedFiles(IProjectRoot root, string directory, bool includeHidden)
+    {
+        var relativePath = Path.GetRelativePath(root.RootFolderPath, directory);
+        if (root.IsPathIncluded(relativePath)) return true;
+        if (root.IsDirectoryExcluded(relativePath)) return false;
+
+        return HiddenFiles.Enumerate(directory, includeHidden,
+                path => !root.IsDirectoryExcluded(Path.GetRelativePath(root.RootFolderPath, path)))
+            .Any(x => !x.IsDirectory && root.IsPathIncluded(Path.GetRelativePath(root.RootFolderPath, x.FullPath)));
     }
 
     private void InitFolder()
@@ -290,7 +300,7 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
         if (isExpanded)
         {
             if (this is not IProjectRootWithFile) Icon = DefaultFolderOpenIconModel;
-            _ = LoadContentAsync();
+            _ = LoadContentAsync(false);
         }
         else
         {
@@ -300,123 +310,162 @@ public class ProjectFolder : ProjectEntry, IProjectFolder
 
             Children?.Clear();
 
-            if (Directory.Exists(FullPath) &&
-                Directory.EnumerateFileSystemEntries(FullPath).Any())
-            {
-                if (Children == null) Children = new ObservableCollection<IProjectExplorerNode>();
-                Children.Add(new LoadingDummyNode());
-            }
+            // The full path is not known yet while a root is constructed
+            if (Directory.Exists(FullPath))
+                SetLoadingDummy(HiddenFiles.Enumerate(FullPath, Root.ShowHiddenFiles).Any());
         }
     }
 
-    protected async Task LoadContentAsync()
+    public async Task RefreshAsync(bool recursive = false)
+    {
+        var isLoaded = IsExpanded || (Children?.Count > 0 && Children.All(x => x is IProjectEntry));
+
+        if (isLoaded)
+            await LoadContentAsync(false);
+        else
+            await RefreshLoadingDummyAsync();
+
+        if (!recursive || Children == null) return;
+
+        foreach (var folder in Children.OfType<IProjectFolder>().ToArray())
+            await folder.RefreshAsync(true);
+    }
+
+    /// <summary>
+    ///     Loads the direct children from disk and merges them into <see cref="ProjectEntry.Children" />.
+    /// </summary>
+    /// <param name="removeExcluded">
+    ///     Also removes loaded entries that are not included in the project (anymore). Otherwise only entries that
+    ///     are gone or hidden are removed, so a folder that was just created does not disappear until it has files.
+    /// </param>
+    protected async Task LoadContentAsync(bool removeExcluded = true)
+    {
+        var cancellationToken = StartLoad();
+        _removeExcluded |= removeExcluded;
+
+        try
+        {
+            var fullPath = FullPath;
+
+            if (!Directory.Exists(fullPath))
+            {
+                LoadingFailed = true;
+                return;
+            }
+
+            LoadingFailed = false;
+
+            var root = Root;
+            var showHidden = root.ShowHiddenFiles;
+            var entries = await Task.Run(() => ReadEntries(root, fullPath, showHidden), cancellationToken);
+            if (cancellationToken.IsCancellationRequested) return;
+
+            Children ??= [];
+
+            var onDisk = entries.ToDictionary(x => x.Name);
+            for (var i = Children.Count - 1; i >= 0; i--)
+                if (Children[i] is not IProjectEntry child ||
+                    !onDisk.TryGetValue(child.Name, out var entry) ||
+                    entry.IsDirectory != child is IProjectFolder ||
+                    (_removeExcluded && !entry.IsIncluded))
+                    Children.RemoveAt(i);
+                else if (child is IProjectFile)
+                    child.LoadingFailed = false;
+
+            _removeExcluded = false;
+
+            var loaded = Children.Select(x => x.Header).ToHashSet();
+            var added = 0;
+
+            foreach (var entry in entries)
+            {
+                if (!entry.IsIncluded || !loaded.Add(entry.Name)) continue;
+
+                IProjectEntry child = entry.IsDirectory
+                    ? ConstructNewProjectFolder(entry.Name, this)
+                    : ConstructNewProjectFile(entry.Name, this);
+                SetIsHidden(child, entry.IsHidden);
+                Insert(child);
+
+                // Keep the UI responsive in large folders
+                if (++added % 100 != 0) continue;
+                await Task.Delay(1, cancellationToken);
+                loaded.UnionWith(Children.Select(x => x.Header));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Collapsed or overtaken by a newer load
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>()?.Error($"Could not load {Header}: {e.Message}", e);
+        }
+    }
+
+    private async Task RefreshLoadingDummyAsync()
+    {
+        var cancellationToken = StartLoad();
+        var fullPath = FullPath;
+        var root = Root;
+        var showHidden = root.ShowHiddenFiles;
+
+        try
+        {
+            var hasContent = await Task.Run(
+                () => HiddenFiles.Enumerate(fullPath, showHidden).Any(x => IsIncluded(root, x, showHidden)),
+                cancellationToken);
+            if (!cancellationToken.IsCancellationRequested) SetLoadingDummy(hasContent);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>()?.Error($"Could not load {Header}: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
+    ///     A collapsed folder only has a placeholder, so it can be expanded.
+    /// </summary>
+    private void SetLoadingDummy(bool hasContent)
+    {
+        Children ??= [];
+
+        if (hasContent && Children.Count == 0) Children.Add(new LoadingDummyNode());
+        else if (!hasContent && Children is [LoadingDummyNode]) Children.Clear();
+    }
+
+    private static List<(string Name, bool IsDirectory, bool IsHidden, bool IsIncluded)> ReadEntries(IProjectRoot root,
+        string directory, bool showHidden)
+    {
+        return HiddenFiles.Enumerate(directory, showHidden)
+            .Select(x => (Name: Path.GetFileName(x.FullPath), x.IsDirectory, x.IsHidden,
+                IsIncluded: IsIncluded(root, x, showHidden)))
+            .OrderBy(x => x.IsDirectory ? 0 : 1)
+            .ThenBy(x => x.Name, ExplorerNameComparer)
+            .ToList();
+    }
+
+    private static bool IsIncluded(IProjectRoot root, HiddenFileEntry entry, bool showHidden)
+    {
+        return entry.IsDirectory
+            ? ContainsIncludedFiles(root, entry.FullPath, showHidden)
+            : root.IsPathIncluded(Path.GetRelativePath(root.RootFolderPath, entry.FullPath));
+    }
+
+    private CancellationToken StartLoad()
     {
         CancelLoad();
         _loadCancellation = new CancellationTokenSource();
-        var cancellationToken = _loadCancellation.Token;
-
-        if (Children?.Count > 0)
-        {
-            Children.Clear();
-        }
-
-        if (!Directory.Exists(FullPath))
-        {
-            LoadingFailed = true;
-            return;
-        }
-
-        LoadingFailed = false;
-
-        // Batch size (tweakable)
-        const int batchSize = 50;
-
-        Children ??= [];
-
-        // Load folders first
-        await foreach (var folder in EnumerateFoldersAsync(batchSize, cancellationToken))
-        {
-            if (cancellationToken.IsCancellationRequested) break;
-            Children.Add(folder);
-        }
-
-        // Load files after
-        await foreach (var file in EnumerateFilesAsync(batchSize, cancellationToken))
-        {
-            if (cancellationToken.IsCancellationRequested) break;
-            Children.Add(file);
-        }
-
-        if (!cancellationToken.IsCancellationRequested)
-            SortChildren();
+        return _loadCancellation.Token;
     }
-
-    private async IAsyncEnumerable<IProjectFolder> EnumerateFoldersAsync(int batchSize,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        var matches = GetDirectories("*", false);
-
-        int count = 0;
-
-        foreach (var match in matches)
-        {
-            if (cancellationToken.IsCancellationRequested) yield break;
-            yield return ConstructNewProjectFolder(Path.GetFileName(match), this);
-
-            count++;
-
-            // Yield control back to UI every batch
-            if (count % batchSize == 0)
-            {
-                await Task.Yield();
-                await Task.Delay(10, cancellationToken);
-            }
-        }
-    }
-
-    private async IAsyncEnumerable<IProjectFile> EnumerateFilesAsync(int batchSize,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        var matches = GetFiles("*", false);
-
-        int count = 0;
-
-        foreach (var match in matches)
-        {
-            if (cancellationToken.IsCancellationRequested) yield break;
-            yield return ConstructNewProjectFile(Path.GetFileName(match), this);
-
-            count++;
-
-            if (count % batchSize == 0)
-            {
-                await Task.Yield();
-                await Task.Delay(10, cancellationToken);
-            }
-        }
-    }
-
 
     private void CancelLoad()
     {
         _loadCancellation?.Cancel();
         _loadCancellation?.Dispose();
         _loadCancellation = null;
-    }
-
-    private void SortChildren()
-    {
-        if (Children == null) return;
-
-        var ordered = Children
-            .OfType<IProjectEntry>()
-            .OrderBy(entry => entry is ProjectFolder ? 0 : 1)
-            .ThenBy(entry => entry.Header, ExplorerNameComparer)
-            .ToList();
-
-        if (ordered.Count == 0) return;
-
-        Children.Clear();
-        Children.AddRange(ordered);
     }
 }

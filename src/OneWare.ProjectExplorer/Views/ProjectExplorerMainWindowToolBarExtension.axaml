@@ -11,10 +11,11 @@
              x:Class="OneWare.ProjectExplorer.Views.ProjectExplorerMainWindowToolBarExtension"
              x:DataType="viewModels:ProjectExplorerViewModel">
 
-    <ComboBox Classes="ghost" Width="200" ToolTip.Tip="Active project"
+    <ComboBox Classes="ghost project-selector" ToolTip.Tip="Active project" PlaceholderText="No project open"
               IsEnabled="{Binding ApplicationStateService.ActiveProcess.State, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static enums:AppState.Idle}}"
               ItemsSource="{Binding Projects}"
               SelectedItem="{Binding ActiveProject}">
+        <!-- The width is set by the window layout (ClassicToolBar, CompactTopBar) -->
         <ComboBox.ItemTemplate>
             <DataTemplate DataType="models:IProjectRoot">
                 <StackPanel Orientation="Horizontal" Height="20" Spacing="6">

@@ -97,13 +97,24 @@ public class VerilogModule : OneWareModuleBase
 
     public override void Initialize(IServiceProvider serviceProvider)
     {
-        var settingsService = serviceProvider.Resolve<ISettingsService>();
         var fpgaService = serviceProvider.Resolve<FpgaService>();
-        var dockService = serviceProvider.Resolve<IMainDockService>();
-        var commandService = serviceProvider.Resolve<LazyVerilogCommandService>();
-
         fpgaService.RegisterLanguage("Verilog", VerilogExtensions);
         fpgaService.RegisterLanguage("SystemVerilog", SystemVerilogExtensions);
+
+        var languageManager = serviceProvider.Resolve<ILanguageManager>();
+        languageManager.RegisterTextMateLanguage("verilog",
+            "avares://OneWare.Verilog/Assets/verilog.tmLanguage.json", VerilogExtensions);
+        languageManager.RegisterTextMateLanguage("systemverilog",
+            "avares://OneWare.Verilog/Assets/systemverilog.tmLanguage.json", SystemVerilogExtensions);
+        languageManager.RegisterTextMateLanguage("verilog-filelist",
+            "avares://OneWare.Verilog/Assets/verilog-filelist.tmLanguage.json", FileListExtensions);
+
+        // Everything below needs the language server, which is a separate process
+        if (OperatingSystem.IsBrowser()) return;
+
+        var settingsService = serviceProvider.Resolve<ISettingsService>();
+        var dockService = serviceProvider.Resolve<IMainDockService>();
+        var commandService = serviceProvider.Resolve<LazyVerilogCommandService>();
 
         serviceProvider.Resolve<IPackageService>().RegisterPackage(LazyVerilogPackage);
 
@@ -113,18 +124,11 @@ public class VerilogModule : OneWareModuleBase
         settingsService.RegisterSetting("Languages", "Verilog", LspPathSetting, pathSetting);
 
         serviceProvider.Resolve<IErrorService>().RegisterErrorSource(LspName);
-        var languageManager = serviceProvider.Resolve<ILanguageManager>();
-        languageManager.RegisterTextMateLanguage("verilog",
-            "avares://OneWare.Verilog/Assets/verilog.tmLanguage.json", VerilogExtensions);
-        languageManager.RegisterTextMateLanguage("systemverilog",
-            "avares://OneWare.Verilog/Assets/systemverilog.tmLanguage.json", SystemVerilogExtensions);
-        languageManager.RegisterTextMateLanguage("verilog-filelist",
-            "avares://OneWare.Verilog/Assets/verilog-filelist.tmLanguage.json", FileListExtensions);
         languageManager.RegisterService(typeof(LanguageServiceVerilog), true, SupportedExtensions);
 
         dockService.RegisterLayoutExtension<VerilogOutlineViewModel>(DockShowLocation.Right);
         dockService.RegisterLayoutExtension<VerilogRtlTreeViewModel>(DockShowLocation.Right);
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("VerilogOutline")
             {
                 Header = "Verilog Outline",

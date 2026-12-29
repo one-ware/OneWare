@@ -62,8 +62,47 @@ public class UnixPseudoTerminal : IPseudoTerminal
     {
         if (_isDisposed) return;
         _isDisposed = true;
+        HangUp();
         _stdin.Dispose();
         _stdout.Dispose();
+    }
+
+    // Tells the shell that its terminal was closed. The shell passes that on to the programs it started.
+    private void HangUp()
+    {
+        const int WNOHANG = 1;
+        const int SIGHUP = 1;
+        const int SIGKILL = 9;
+
+        try
+        {
+            if (_exitCode != null) return;
+
+            // 0 means the shell is still running. Otherwise its id may belong to another process already.
+            var pid = Process.Id;
+            var status = 0;
+            if (Native.waitpid(pid, ref status, WNOHANG) != 0) return;
+
+            // The shell leads its own process group
+            Native.kill(-pid, SIGHUP);
+            Native.kill(pid, SIGHUP);
+
+            _ = Task.Run(async () =>
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    await Task.Delay(100);
+                    if (Native.waitpid(pid, ref status, WNOHANG) != 0) return;
+                }
+
+                Native.kill(pid, SIGKILL);
+                Native.waitpid(pid, ref status, 0);
+            });
+        }
+        catch
+        {
+            // Best effort only.
+        }
     }
 
     public async Task<int> ReadAsync(byte[] buffer, int offset, int count)

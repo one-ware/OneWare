@@ -1,9 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <Import Project="..\..\build\props\Base.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <Description>Parser for Value Change Dump (VCD) files from HDL simulators. Reads the scopes, signals and value changes, and can be used without OneWare Studio.</Description>
+        <PackageTags>$(PackageTags);vcd;value-change-dump;parser;waveform;simulation;hdl</PackageTags>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>

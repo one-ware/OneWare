@@ -1,6 +1,10 @@
+using System.IO.Enumeration;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using OneWare.Essentials.Extensions;
 using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Models;
+using OneWare.Essentials.Services;
 using OneWare.ProjectSystem;
 
 namespace OneWare.ProjectSystem.Models;
@@ -8,6 +12,9 @@ namespace OneWare.ProjectSystem.Models;
 public abstract class UniversalProjectRoot : ProjectRoot, IProjectRootWithFile
 {
     private readonly List<Action<IProjectEntry>> _entryModificationHandlers = [];
+
+    // The project file could not be read, for example because of a typo. Saving would overwrite it.
+    private bool _isProjectFileBroken;
     
     protected UniversalProjectRoot(string projectFilePath) : base(Path.GetDirectoryName(projectFilePath) ?? throw new NullReferenceException("Invalid Project Path"))
     {
@@ -27,6 +34,14 @@ public abstract class UniversalProjectRoot : ProjectRoot, IProjectRootWithFile
     public override bool IsPathIncluded(string path)
     {
         return Properties.IsIncludedPathHelper(path, "include", "exclude");
+    }
+
+    public override bool IsDirectoryExcluded(string relativePath)
+    {
+        // An exclude pattern that matches a folder name excludes everything below, see ProjectHelper.MatchWildCards
+        return Properties.GetStringArray("exclude") is { } excludes && relativePath.ToUnixPath()
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Any(name => excludes.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, name)));
     }
 
     public override void IncludePath(string path)
@@ -76,13 +91,23 @@ public abstract class UniversalProjectRoot : ProjectRoot, IProjectRootWithFile
         }
     }
 
-    public Task<bool> LoadAsync(IEnumerable<ProjectPropertyMigration>? migrations = null)
+    public async Task<bool> LoadAsync(IEnumerable<ProjectPropertyMigration>? migrations = null)
     {
-        return Properties.LoadAsync(ProjectFilePath, migrations);
+        var success = await Properties.LoadAsync(ProjectFilePath, migrations);
+        _isProjectFileBroken = !success && File.Exists(ProjectFilePath);
+        return success;
     }
     
     public async Task<bool> SaveAsync()
     {
+        if (_isProjectFileBroken)
+        {
+            ContainerLocator.Container.Resolve<ILogger>().Error(
+                $"{Path.GetFileName(ProjectFilePath)} contains errors and was not saved, so your changes to it are " +
+                "not lost. Fix the errors in the file and reload the project.");
+            return false;
+        }
+
         if (await Properties.SaveAsync(ProjectFilePath))
         {
             LastSaveTime = DateTime.Now;

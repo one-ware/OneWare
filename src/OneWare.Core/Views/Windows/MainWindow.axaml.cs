@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using DynamicData.Binding;
@@ -21,6 +22,10 @@ namespace OneWare.Core.Views.Windows;
 
 public partial class MainWindow : AdvancedWindow
 {
+    private const double ClassicTitleBarHeight = 30;
+    private const double CompactTitleBarHeight = 40;
+
+    private IDisposable? _layoutSubscription;
     private IDisposable? _menuTreeSubscription;
     private NativeMenu? _nativeMenu;
 
@@ -36,6 +41,9 @@ public partial class MainWindow : AdvancedWindow
             // {
             //     if (!ViewModel.IsStatusLoading) ViewModel.StatusText = "Ready";
             // }, RoutingStrategies.Bubble, true).DisposeWith(disposableRegistration);
+
+            _layoutSubscription?.Dispose();
+            _layoutSubscription = vm.WhenValueChanged(x => x.IsCompactLayout).Subscribe(ApplyLayout);
 
             // Watch the whole tree so items registered in submenus (e.g. View > Tool Windows) also show up
             _menuTreeSubscription?.Dispose();
@@ -94,15 +102,61 @@ public partial class MainWindow : AdvancedWindow
 
     public WindowNotificationManager? NotificationManager { get; set; }
 
+    private void ApplyLayout(bool compact)
+    {
+        TitleBarHeight = compact ? CompactTitleBarHeight : ClassicTitleBarHeight;
+        TitleBarContent = compact
+            ? new CompactTopBar { DataContext = DataContext }
+            : new ClassicTitleBar { DataContext = DataContext };
+        UpdateTitleBar();
+    }
+
+    /// <summary>
+    ///     Adapts the title bar to the window decorations and to a menu that is shown by the system (macOS).
+    /// </summary>
+    private void UpdateTitleBar()
+    {
+        var hasNativeMenu = NativeMenu.GetIsNativeMenuExported(this);
+
+        switch (TitleBarContent)
+        {
+            case CompactTopBar topBar:
+                topBar.ShowMenu = !hasNativeMenu;
+                topBar.Margin = GetCaptionButtonMargin();
+                ShowTitle = false;
+                break;
+            case ClassicTitleBar titleBar:
+                titleBar.ShowIcon = IsExtendedIntoWindowDecorations;
+                titleBar.IsVisible = !hasNativeMenu;
+                ShowTitle = hasNativeMenu;
+                break;
+        }
+    }
+
+    // The caption buttons are drawn on top of the title bar
+    private Thickness GetCaptionButtonMargin()
+    {
+        if (ShowFullScreenButtons) return new Thickness(0, 0, 90, 0);
+        if (!IsExtendedIntoWindowDecorations || WindowState == WindowState.FullScreen) return default;
+        return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            ? new Thickness(70, 0, 0, 0)
+            : new Thickness(0, 0, 184, 0);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty)
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                //ExtendClientAreaTitleBarHeightHint = WindowState is WindowState.Maximized or WindowState.FullScreen ? 37 : 30;
-                BottomStatusRow.CornerRadius = WindowState == WindowState.Maximized
-                    ? new CornerRadius(0)
-                    : PlatformHelper.WindowsCornerRadiusBottom;
+        if (change.Property == ShowFullScreenButtonsProperty || change.Property == WindowStateProperty ||
+            change.Property == IsExtendedIntoWindowDecorationsProperty)
+            UpdateTitleBar();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e is not { Key: Key.F11, KeyModifiers: KeyModifiers.None }) return;
+        ToggleFullScreen();
+        e.Handled = true;
     }
 
     private void RefreshNativeMenu()
@@ -113,10 +167,7 @@ public partial class MainWindow : AdvancedWindow
         ConvertMenuToNativeMenu(vm.MainMenu, _nativeMenu);
         NativeMenu.SetMenu(this, _nativeMenu);
 
-        if (NativeMenu.GetIsNativeMenuExported(this) && TitleBarContent != null)
-            TitleBarContent.IsVisible = false;
-        else
-            ShowTitle = false;
+        UpdateTitleBar();
     }
 
     private void ConvertMenuToNativeMenu(IEnumerable<object> m, NativeMenu nm)

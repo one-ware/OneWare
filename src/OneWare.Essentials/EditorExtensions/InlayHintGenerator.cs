@@ -44,10 +44,10 @@ public class InlayHintGenerator : VisualLineElementGenerator
         _hints.Clear();
 
         var foreground =
-            Application.Current!.FindResource(Application.Current!.RequestedThemeVariant, "ThemeForegroundLowBrush") as
+            Application.Current!.FindResource(Application.Current!.ActualThemeVariant, "ThemeForegroundLowBrush") as
                 IBrush;
         var background =
-            Application.Current!.FindResource(Application.Current!.RequestedThemeVariant, "ThemeBackgroundBrush") as
+            Application.Current!.FindResource(Application.Current!.ActualThemeVariant, "ThemeBackgroundBrush") as
                 IBrush;
         
         _hints.AddRange(hints.Select(x => new InlayHintWithAnchor

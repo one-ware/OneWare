@@ -12,6 +12,14 @@
                 <ListBoxItem Content="Transparent 1" />
                 <ListBoxItem Content="Transparent 2" />
             </ListBox>
+            <Border Classes="inset">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="6" Text="Toolbar" />
+                    <ListBox Classes="docked" SelectedIndex="0">
+                        <ListBoxItem Content="Docked 1" />
+                    </ListBox>
+                </DockPanel>
+            </Border>
         </StackPanel>
     </Design.PreviewWith>
 
@@ -72,6 +80,13 @@
     <Style Selector="ListBox.transparent">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- List below a toolbar or search box inside a rounded surface: only a straight line on top -->
+    <Style Selector="ListBox.docked">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0 1 0 0" />
+        <Setter Property="CornerRadius" Value="0" />
     </Style>
 
     <Style Selector="ListBoxItem:disabled">

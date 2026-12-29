@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using Avalonia.Input.Platform;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia;
@@ -20,6 +21,7 @@ namespace OneWare.ProjectExplorer.ViewModels;
 public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerService
 {
     public const string IconKey = "EvaIcons.FolderOutline";
+    public const string ShowHiddenFilesKey = "ProjectExplorer_ShowHiddenFiles";
     
     private readonly IFileWatchService _fileWatchService;
     private readonly ILanguageManager _languageManager;
@@ -41,6 +43,7 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     private readonly IWindowService _windowService;
 
     private IProjectRoot? _activeProject;
+    private bool _showHiddenFiles = true;
 
     public ProjectExplorerViewModel(IApplicationStateService applicationStateService, IPaths paths,
         IMainDockService mainDockService,
@@ -64,6 +67,33 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
         Id = "ProjectExplorer";
         
         ApplicationStateService.RegisterShutdownTask(ShutdownAsync);
+
+        _settingsService.GetSettingObservable<bool>(ShowHiddenFilesKey).Subscribe(x =>
+        {
+            SetProperty(ref _showHiddenFiles, x, nameof(ShowHiddenFiles));
+            foreach (var project in Projects) ApplyShowHiddenFiles(project);
+        });
+    }
+
+    /// <summary>
+    ///     Shows files and folders that start with a dot or are hidden in the file system.
+    /// </summary>
+    public bool ShowHiddenFiles
+    {
+        get => _showHiddenFiles;
+        set
+        {
+            if (_showHiddenFiles == value) return;
+            _settingsService.SetSettingValue(ShowHiddenFilesKey, value);
+            _settingsService.Save(_paths.SettingsPath);
+        }
+    }
+
+    private void ApplyShowHiddenFiles(IProjectRoot project)
+    {
+        if (project.ShowHiddenFiles == _showHiddenFiles) return;
+        project.ShowHiddenFiles = _showHiddenFiles;
+        _ = project.RefreshAsync(true);
     }
 
     public IApplicationStateService ApplicationStateService { get; }
@@ -90,6 +120,7 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     public override void AddProject(IProjectRoot project)
     {
         base.AddProject(project);
+        ApplyShowHiddenFiles(project);
         _fileWatchService.RegisterProject(project);
     }
 
@@ -115,10 +146,10 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
         if (Projects.Count == 0) //Avalonia bugfix
             ClearSelection();
 
-        if (_recentProjects.Count == _recentProjectsCapacity)
+        _recentProjects.Remove(project.ProjectPath);
+        _recentProjects.AddFirst(project.ProjectPath);
+        if (_recentProjects.Count > _recentProjectsCapacity)
             _recentProjects.RemoveLast();
-        if (!_recentProjects.Contains(project.ProjectPath))
-            _recentProjects.AddFirst(project.ProjectPath);
 
         if (activeProj)
             ActiveProject = Projects.Count > 0 ? Projects[0] : null;
@@ -148,6 +179,7 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
         {
             using var stream = File.OpenRead(_recentProjectsFile);
             var recentFiles = JsonSerializer.Deserialize<string[]>(stream) ?? [];
+            _recentProjects.Clear();
             for (var i = 0; i < Math.Min(_recentProjectsCapacity, recentFiles.Length); i++)
             {
                 var path = recentFiles[i];
@@ -415,13 +447,17 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
 
         if (!string.IsNullOrWhiteSpace(newFile))
         {
-            if (!parent.Root.IsPathIncluded(newFile))
+            if (NormalizeNewPath(newFile) is not { } relativePath) return;
+
+            // Include patterns are relative to the project, not to the folder
+            var pathInProject = Path.Combine(parent.RelativePath, relativePath);
+            if (!parent.Root.IsPathIncluded(pathInProject))
             {
-                parent.Root.IncludePath(newFile);
+                parent.Root.IncludePath(pathInProject);
                 _ = SaveProjectAsync(parent.Root);
             }
 
-            var f = parent.AddFile(newFile, true);
+            var f = parent.AddFile(relativePath, true);
             await Task.Delay(10);
             parent.IsExpanded = true;
             await _mainDockService.OpenFileAsync(f.FullPath);
@@ -436,10 +472,25 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
 
         if (!string.IsNullOrWhiteSpace(newFolder))
         {
-            parent.AddFolder(newFolder, true);
+            if (NormalizeNewPath(newFolder) is not { } relativePath) return;
+
+            parent.AddFolder(relativePath, true);
             await Task.Delay(10);
             parent.IsExpanded = true;
         }
+    }
+
+    /// <summary>
+    ///     Names of new entries may contain folders (src/top.vhd), but have to stay inside of the parent.
+    /// </summary>
+    private static string? NormalizeNewPath(string input)
+    {
+        var names = input.Trim().Split('/', '\\');
+        if (names.All(x => x is not ("." or "..") && !string.IsNullOrWhiteSpace(x) && x.IsValidFileName()))
+            return Path.Combine(names);
+
+        ContainerLocator.Container.Resolve<ILogger>()?.Error($"'{input}' is not a valid name!", null, true, true);
+        return null;
     }
 
     #endregion
@@ -473,7 +524,19 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
 
     public async Task DeleteAsync(params IProjectEntry[] entries)
     {
-        foreach (var entry in entries) await DeleteAsync(entry);
+        // Entries inside a selected folder are deleted together with it
+        foreach (var entry in entries.Where(x => !entries.Any(y => y is IProjectFolder && IsParentOf(y, x))).ToArray())
+            await DeleteAsync(entry);
+    }
+
+    private static bool IsParentOf(IProjectEntry folder, IProjectEntry entry)
+    {
+        for (var parent = entry is IProjectRoot ? null : entry.TopFolder; parent != null;
+             parent = parent is IProjectRoot ? null : parent.TopFolder)
+            if (parent == folder)
+                return true;
+
+        return false;
     }
 
     private Task DeleteAsync(IProjectEntry entry)
@@ -497,7 +560,7 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     public async Task RenameDialogAsync(IProjectEntry entry)
     {
         var newName = await _windowService.ShowInputAsync("Rename File", $"Enter a new name for {entry.Header}", MessageBoxIcon.Info,
-            entry.Header);
+            entry.Header, _mainDockService.GetWindowOwner(this));
 
         if (newName == null) return;
         
@@ -506,10 +569,10 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
         if (newName == oldName) return;
         var pathBase = Path.GetDirectoryName(entry.FullPath);
 
-        if (!newName.IsValidFileName() || (entry is IProjectFolder && Path.HasExtension(newName)) ||
-            pathBase == null || entry.TopFolder == null)
+        if (!newName.IsValidFileName() || newName is "." or ".." || pathBase == null || entry.TopFolder == null)
         {
-            ContainerLocator.Container.Resolve<ILogger>()?.Error($"Can't rename {entry.Header} to {newName}!");
+            ContainerLocator.Container.Resolve<ILogger>()?.Error($"Can't rename {entry.Header} to {newName}!", null,
+                true, true);
             return;
         }
 
@@ -518,14 +581,17 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
 
         try
         {
+            // On Windows and macOS the old name is found when only upper and lower case change
+            var isCaseChange = !OperatingSystem.IsLinux() &&
+                               newName.Equals(oldName, StringComparison.OrdinalIgnoreCase);
+            if (!isCaseChange && Path.Exists(newPath)) throw new Exception($"{newPath} does already exist!");
+
             if (entry is IProjectFile)
             {
-                if (File.Exists(newPath)) throw new Exception($"File {newPath} does already exist!");
                 File.Move(oldPath, newPath);
             }
             else if (entry is IProjectFolder)
             {
-                if (Directory.Exists(newPath)) throw new Exception($"Folder {newPath} does already exist!");
                 Directory.Move(oldPath, newPath);
             }
         }
@@ -588,17 +654,24 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
                 var attr = File.GetAttributes(path);
                 if (attr.HasFlag(FileAttributes.Directory))
                 {
+                    if (IsUnderRoot(path, destination.FullPath))
+                        throw new IOException(
+                            $"Can't {(copy ? "copy" : "move")} the folder {Path.GetFileName(path)} into itself");
+
                     var destPath = Path.Combine(destination.FullPath, Path.GetFileName(path.TrimEnd('/', '\\')));
-                    if (copy) PlatformHelper.CopyDirectory(path, destPath);
+                    // Pasting next to the original creates a copy with a new name
+                    if (copy && path.EqualPaths(destPath)) destPath = destPath.CheckNameDirectory();
+                    if (copy) await Task.Run(() => PlatformHelper.CopyDirectory(path, destPath));
                     else Directory.Move(path, destPath);
                 }
                 else
                 {
                     var destPath = Path.Combine(destination.FullPath, Path.GetFileName(path));
-                    if (askForInclude)
-                        await AskForIncludeDialogAsync(destination.Root,
-                            Path.GetRelativePath(destination.Root.FullPath, destPath));
-                    if (copy) PlatformHelper.CopyFile(path, destPath);
+                    if (copy && path.EqualPaths(destPath)) destPath = destPath.CheckNameFile();
+                    if (askForInclude && !await AskForIncludeDialogAsync(destination.Root,
+                            Path.GetRelativePath(destination.Root.FullPath, destPath)))
+                        break;
+                    if (copy) await Task.Run(() => PlatformHelper.CopyFile(path, destPath));
                     else File.Move(path, destPath);
                 }
             }
@@ -607,6 +680,9 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
                 ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
             }
         }
+
+        // Don't wait for the file watcher: an empty folder can only be expanded once it has content
+        await destination.RefreshAsync();
     }
 
     #endregion
@@ -640,8 +716,9 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     public async Task<bool> SaveOpenFilesForProjectAsync(IProjectRoot project)
     {
         var saveTasks = _mainDockService.OpenFiles
-            .Where(x => IsUnderRoot(project.RootFolderPath, x.Value.FullPath))
-            .Select(x => x.Value.SaveAsync());
+            .Where(x => x.Value.IsDirty && IsUnderRoot(project.RootFolderPath, x.Value.FullPath))
+            .Select(x => x.Value.SaveAsync())
+            .ToArray();
 
         var results = await Task.WhenAll(saveTasks);
 
@@ -651,7 +728,8 @@ public class ProjectExplorerViewModel : ProjectViewModelBase, IProjectExplorerSe
     private static bool IsUnderRoot(string rootPath, string filePath)
     {
         var relative = Path.GetRelativePath(rootPath, filePath);
-        return !relative.StartsWith("..", StringComparison.Ordinal)
+        // Names may start with two dots too
+        return relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                && !Path.IsPathRooted(relative);
     }
 

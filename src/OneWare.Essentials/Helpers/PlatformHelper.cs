@@ -366,6 +366,13 @@ public static class PlatformHelper
             : new
                 Thickness(0);
 
+    /// <summary>
+    ///     Border that windows draw themselves. Windows 11 draws one around every window, on Linux it is part of the
+    ///     window decorations.
+    /// </summary>
+    public static Thickness WindowBorderThickness =>
+        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? default : WindowsOnlyBorder;
+
     public static CornerRadius WindowsCornerRadius => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) &&
                                                       Application.Current?.ApplicationLifetime is
                                                           IClassicDesktopStyleApplicationLifetime

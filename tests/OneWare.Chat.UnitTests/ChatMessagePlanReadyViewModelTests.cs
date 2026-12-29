@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
@@ -50,7 +51,7 @@ public class ChatMessagePlanReadyViewModelTests
         Assert.False(message.HasSummary);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Expire_WithdrawsTheChoice()
     {
         var (planEvent, counts) = CreateEvent();
@@ -65,7 +66,7 @@ public class ChatMessagePlanReadyViewModelTests
         Assert.Equal("The turn ended before a decision was made.", message.AnswerText);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Expire_DoesNotOverwriteAnAlreadyMadeDecision()
     {
         var (planEvent, counts) = CreateEvent();

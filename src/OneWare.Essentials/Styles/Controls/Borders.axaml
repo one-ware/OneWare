@@ -105,25 +105,39 @@
         <Setter Property="Padding" Value="{DynamicResource ThemePadding}" />
     </Style>
 
-    <!-- Status bar: accent strip at the bottom of the window. Content is white in both theme variants. -->
+    <!-- Status bar: quiet row at the bottom of the window. Its items light up on hover. -->
     <Style Selector="Border.statusbar">
-        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush}" />
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource HighlightForegroundBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="10 0 6 2" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource ThemeForegroundLowBrush}" />
     </Style>
 
+    <Style Selector="Border.statusbar Button:not(Popup Button), Border.statusbar ToggleButton:not(Popup ToggleButton)">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="6 0" />
+    </Style>
     <Style Selector="Border.statusbar Button:not(Popup Button), Border.statusbar ToggleButton:not(Popup ToggleButton),
                      Border.statusbar Menu > MenuItem">
-        <Setter Property="Foreground" Value="{DynamicResource HighlightForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundLowBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadius}" />
+    </Style>
+    <Style Selector="Border.statusbar Button:not(Popup Button):pointerover, Border.statusbar ToggleButton:not(Popup ToggleButton):pointerover,
+                     Border.statusbar Menu > MenuItem:pointerover, Border.statusbar Menu > MenuItem:open">
+        <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
     </Style>
 
     <Style Selector="Border.statusbar Button:not(Popup Button):pointerover /template/ ContentPresenter#PART_ContentPresenter,
                      Border.statusbar ToggleButton:not(Popup ToggleButton):pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource HighlightForegroundLowBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightMidBrush}" />
     </Style>
 
     <Style Selector="Border.statusbar Button:not(Popup Button):pressed /template/ ContentPresenter#PART_ContentPresenter,
                      Border.statusbar ToggleButton:not(Popup ToggleButton):pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource HighlightForegroundMidBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightHighBrush}" />
     </Style>
 
     <!-- Flyouts / menus opened from the status bar are logical descendants; restore the normal foreground there -->

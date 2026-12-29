@@ -116,7 +116,8 @@ public class UniversalProjectProperties : IEnumerable<KeyValuePair<string, JsonN
         }
         catch (Exception e)
         {
-            ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
+            ContainerLocator.Container.Resolve<ILogger>()
+                .Error($"Loading {Path.GetFileName(path)} failed: {e.Message}", e);
             return false;
         }
     }
@@ -125,14 +126,14 @@ public class UniversalProjectProperties : IEnumerable<KeyValuePair<string, JsonN
     {
         try
         {
-            await using var stream = File.OpenWrite(path);
-            stream.SetLength(0);
-            await JsonSerializer.SerializeAsync(stream, _data, SerializerOptions);
+            // Serialized before the file is opened, so a failure cannot leave an empty project file
+            await File.WriteAllBytesAsync(path, JsonSerializer.SerializeToUtf8Bytes(_data, SerializerOptions));
             return true;
         }
         catch (Exception e)
         {
-            ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
+            ContainerLocator.Container.Resolve<ILogger>()
+                .Error($"Saving {Path.GetFileName(path)} failed: {e.Message}", e);
             return false;
         }
     }

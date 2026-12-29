@@ -16,6 +16,7 @@ public class PackageStateStore : IPackageStateStore
 
     private readonly ILogger _logger;
     private readonly string _databasePath;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public PackageStateStore(IPaths paths, ILogger logger)
     {
@@ -53,18 +54,25 @@ public class PackageStateStore : IPackageStateStore
     public async Task SaveAsync(IEnumerable<InstalledPackage> installedPackages,
         CancellationToken cancellationToken = default)
     {
+        // Several packages can be installed at the same time
+        await _saveLock.WaitAsync(cancellationToken);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_databasePath)!);
 
-            await using var file = File.OpenWrite(_databasePath);
-            file.SetLength(0);
-
-            await JsonSerializer.SerializeAsync(file, installedPackages, SerializerOptions, cancellationToken);
+            // Replaced in one step, a crash must not leave a broken file that makes every package look uninstalled
+            var temporaryPath = _databasePath + ".tmp";
+            await using (var file = File.Create(temporaryPath))
+                await JsonSerializer.SerializeAsync(file, installedPackages, SerializerOptions, cancellationToken);
+            File.Move(temporaryPath, _databasePath, true);
         }
         catch (Exception e)
         {
             _logger.Error(e.Message, e);
+        }
+        finally
+        {
+            _saveLock.Release();
         }
     }
 }

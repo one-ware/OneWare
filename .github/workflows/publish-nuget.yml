@@ -22,6 +22,9 @@ permissions:
 jobs:
   create_nuget:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # needed for trusted publishing
     steps:
       - uses: actions/checkout@v3
         with:
@@ -30,10 +33,11 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v3
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       
       # Create the NuGet packages in the folder from the environment variable NuGetDirectory
       - run: dotnet pack ./src/OneWare.Essentials/OneWare.Essentials.csproj --configuration Release --output ${{ env.NuGetDirectory }}
+      - run: dotnet pack ./src/OneWare.Plugin.Sdk/OneWare.Plugin.Sdk.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.Settings/OneWare.Settings.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.ProjectSystem/OneWare.ProjectSystem.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.Output/OneWare.Output.csproj --configuration Release --output ${{ env.NuGetDirectory }}
@@ -45,11 +49,19 @@ jobs:
       - run: dotnet pack ./src/OneWare.Vcd.Viewer/OneWare.Vcd.Viewer.csproj --configuration Release --output ${{ env.NuGetDirectory }}
       - run: dotnet pack ./src/OneWare.ToolEngine/OneWare.ToolEngine.csproj --configuration Release --output ${{ env.NuGetDirectory }}
 
+      # Trusted publishing: exchanges the GitHub token for a NuGet key that is valid for one hour.
+      # The policy is configured on nuget.org for this repository and the name of this file.
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: hendrikm
+
       # Publish all NuGet packages to NuGet.org
       # Use --skip-duplicate to prevent errors if a package with the same version already exists.
       # If you retry a failed workflow, already published packages will be skipped without error.
       - name: Publish NuGet package
         run: |
           foreach($file in (Get-ChildItem "${{ env.NuGetDirectory }}" -Recurse -Include *.nupkg)) {
-           dotnet nuget push $file --api-key "${{ secrets.NUGET_APIKEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+           dotnet nuget push $file --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
           }

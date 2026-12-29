@@ -9,7 +9,8 @@
         <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
         <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="30" />
-        <Setter Property="CornerRadius" Value="{x:Static helpers:PlatformHelper.WindowsCornerRadius}" />
+        <!-- Windows 11 draws the border and rounds the corners of windows that are not snapped or maximized -->
+        <Setter Property="BorderThickness" Value="{x:Static helpers:PlatformHelper.WindowBorderThickness}" />
         <Setter Property="Template">
             <ControlTemplate>
                 <Panel>
@@ -17,18 +18,18 @@
                             IsHitTestVisible="False" />
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{DynamicResource ThemeBorderLowBrush}"
-                            BorderThickness="{x:Static helpers:PlatformHelper.WindowsOnlyBorder}"
-                            IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}" />
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            IsHitTestVisible="False" />
+                    <!-- Colored light behind the title bar, see Glass.axaml -->
+                    <Border Name="PART_Glow" IsHitTestVisible="False" />
                     <Panel Margin="{TemplateBinding WindowDecorationMargin}"
                            Background="{DynamicResource ThemeControlTransparentBrush}" />
-                    <VisualLayerManager>
-                        <VisualLayerManager.ChromeOverlayLayer>
-                            <TitleBar />
-                        </VisualLayerManager.ChromeOverlayLayer>
+                    <VisualLayerManager Name="PART_VisualLayerManager">
                         <Panel Margin="{TemplateBinding OffScreenMargin}">
                             <Panel Margin="{TemplateBinding WindowDecorationMargin}">
-                                <Panel Margin="{x:Static helpers:PlatformHelper.WindowsOnlyBorder}">
+                                <Panel Margin="{TemplateBinding BorderThickness}">
                                     <Grid RowDefinitions="Auto,*, Auto">
+                                        <Border Height="{TemplateBinding FullScreenTitleBarHeight}" />
                                         <Border
                                             IsVisible="{TemplateBinding IsExtendedIntoWindowDecorations, Converter={x:Static BoolConverters.Not}}"
                                             Height="{Binding #TitleBarContent.Bounds.Height}"
@@ -73,6 +74,30 @@
                             <ContentControl Margin="8 0" Name="TitleBarContent"
                                             Content="{TemplateBinding TitleBarContent}" VerticalAlignment="Top"
                                             HorizontalAlignment="Stretch" />
+
+                            <!-- The caption buttons are hidden in full screen -->
+                            <StackPanel Name="FullScreenButtons" Orientation="Horizontal" Spacing="2"
+                                        VerticalAlignment="Top" HorizontalAlignment="Right"
+                                        Height="{TemplateBinding TitleBarHeight}"
+                                        IsVisible="{TemplateBinding ShowFullScreenButtons}">
+                                <Button Theme="{DynamicResource OneWareCaptionButton}"
+                                        Command="{Binding $parent[controls:AdvancedWindow].ToggleFullScreen}"
+                                        AutomationProperties.Name="Exit full screen">
+                                    <Viewbox Width="11" Margin="2">
+                                        <Path Stretch="UniformToFill" Fill="{DynamicResource ThemeForegroundBrush}"
+                                              Data="M205 1024h819v-819h-205v469l-674 -674l-145 145l674 674h-469v205zM1374 1229h469v-205h-819v819h205v-469l674 674l145 -145z" />
+                                    </Viewbox>
+                                </Button>
+                                <Button Theme="{DynamicResource OneWareCaptionButton}"
+                                        Classes="close"
+                                        Command="{Binding $parent[controls:AdvancedWindow].Close}"
+                                        AutomationProperties.Name="Close">
+                                    <Viewbox Width="11" Margin="2">
+                                        <Path Stretch="UniformToFill" Fill="{DynamicResource ThemeForegroundBrush}"
+                                              Data="M1169 1024l879 -879l-145 -145l-879 879l-879 -879l-145 145l879 879l-879 879l145 145l879 -879l879 879l145 -145z" />
+                                    </Viewbox>
+                                </Button>
+                            </StackPanel>
                         </Panel>
                     </VisualLayerManager>
                 </Panel>

@@ -16,7 +16,7 @@ public partial class ProjectExplorerView : UserControl
         {
             if (x is not ProjectExplorerViewModel vm) return;
 
-            AddHandler(SearchBox.SearchEvent, (o, i) => { vm.OnSearch(); }, RoutingStrategies.Bubble);
+            AddHandler(SearchBox.SearchEvent, (o, i) => { _ = vm.OnSearchAsync(); }, RoutingStrategies.Bubble);
         });
         
         TreeViewContextMenu.Opening += (sender, args) =>

@@ -30,7 +30,7 @@ public class SerialMonitorModule : OneWareModuleBase
 
         dockService.RegisterLayoutExtension<ISerialMonitorService>(DockShowLocation.Bottom);
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("SerialMonitor")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("SerialMonitor")
         {
             Header = "Serial Monitor",
             Command = new RelayCommand(() => dockService.Show(serviceProvider.Resolve<ISerialMonitorService>())),

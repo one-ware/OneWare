@@ -13,6 +13,10 @@ public class MarkdownViewerModule : OneWareModuleBase
 
     public override void Initialize(IServiceProvider serviceProvider)
     {
+        var settingsService = serviceProvider.Resolve<ISettingsService>();
+        settingsService.Register(MarkdownEditViewModel.ViewModeSettingKey, 1);
+        settingsService.Register(MarkdownEditViewModel.SyncScrollSettingKey, true);
+
         serviceProvider.Resolve<IMainDockService>()
             .RegisterDocumentView<MarkdownEditViewModel>(".md", ".markdown");
     }

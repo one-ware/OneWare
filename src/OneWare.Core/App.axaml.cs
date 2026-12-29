@@ -5,7 +5,6 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Notifications;
-using Avalonia.Data.Core.Plugins;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
@@ -68,6 +67,9 @@ public class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+#if DEBUG
+        this.AttachDeveloperTools();
+#endif
 
         Animation.RegisterCustomAnimator<string, CustomStringAnimator>();
     }
@@ -87,6 +89,7 @@ public class App : Application
         services.AddSingleton<ISecretStore, SecretStore>();
         services.AddSingleton<IApplicationCommandService, ApplicationCommandService>();
         services.AddSingleton<IProjectManagerService, ProjectManagerService>();
+        services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<ILanguageManager, LanguageManager>();
         services.AddSingleton<IEditorHoverService, EditorHoverService>();
         services.AddSingleton<IApplicationStateService, ApplicationStateService>();
@@ -301,7 +304,7 @@ public class App : Application
         settingsService.RegisterSetting("Editor", "External Changes", "Editor_NotifyExternalChanges",
             new CheckBoxSetting("Notify external changes", false)
             {
-                HoverDescription = "Notifies the user when external happen and ask for reload"
+                HoverDescription = "Asks before a file that was changed outside of the IDE is reloaded. Files with unsaved changes always ask."
             });
 
         //TypeAssistance
@@ -332,17 +335,17 @@ public class App : Application
         var windowService = Services.Resolve<IWindowService>();
         var commandService = Services.Resolve<IApplicationCommandService>();
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu", new MenuItemModel("Help")
+        windowService.RegisterMenuItem(MenuPaths.Main, new MenuItemModel("Help")
         {
             Header = "Help",
             Priority = 1000
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu", new MenuItemModel("Code")
+        windowService.RegisterMenuItem(MenuPaths.Main, new MenuItemModel("Code")
         {
             Header = "Code",
             Priority = 100
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Help", new MenuItemModel("Changelog")
+        windowService.RegisterMenuItem(MenuPaths.Help, new MenuItemModel("Changelog")
         {
             Header = "Changelog",
             Icon = new IconModel("VsImageLib2019.StatusUpdateGrey16X"),
@@ -351,7 +354,7 @@ public class App : Application
                 DataContext = Services.Resolve<ChangelogViewModel>()
             }))
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Help", new MenuItemModel("About")
+        windowService.RegisterMenuItem(MenuPaths.Help, new MenuItemModel("About")
         {
             Header = $"About {paths.AppName}",
             Command = new RelayCommand(() => windowService.Show(new AboutView
@@ -360,18 +363,18 @@ public class App : Application
             }))
         });
 #if DEBUG
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Help", new MenuItemModel("StyleGallery")
+        windowService.RegisterMenuItem(MenuPaths.Help, new MenuItemModel("StyleGallery")
         {
             Header = "Style Gallery",
             Command = new RelayCommand(() => windowService.Show(new StyleGalleryView()))
         });
 #endif
-        windowService.RegisterMenuItem("MainWindow_MainMenu", new MenuItemModel("Extras")
+        windowService.RegisterMenuItem(MenuPaths.Main, new MenuItemModel("Extras")
         {
             Header = "Extras",
             Priority = 900
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Extras", new MenuItemModel("Settings")
+        windowService.RegisterMenuItem(MenuPaths.Extras, new MenuItemModel("Settings")
         {
             Header = "Settings",
             Icon = new IconModel("Material.SettingsOutline"),
@@ -380,7 +383,7 @@ public class App : Application
                 DataContext = Services.Resolve<ApplicationSettingsViewModel>()
             }))
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Code", new MenuItemModel("Format")
+        windowService.RegisterMenuItem(MenuPaths.Code, new MenuItemModel("Format")
         {
             Header = "Format",
             Icon = new IconModel("BoxIcons.RegularCode"),
@@ -389,7 +392,7 @@ public class App : Application
                 () => Services.Resolve<IMainDockService>().CurrentDocument is EditViewModel),
             InputGesture = new KeyGesture(Key.Enter, KeyModifiers.Control | KeyModifiers.Alt)
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Code", new MenuItemModel("Comment Selection")
+        windowService.RegisterMenuItem(MenuPaths.Code, new MenuItemModel("Comment Selection")
         {
             Header = "Comment Selection",
             Icon = new IconModel("VsImageLib.CommentCode16X"),
@@ -402,7 +405,7 @@ public class App : Application
                 }),
             InputGesture = new KeyGesture(Key.K, KeyModifiers.Control | KeyModifiers.Shift)
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/Code", new MenuItemModel("Uncomment Selection")
+        windowService.RegisterMenuItem(MenuPaths.Code, new MenuItemModel("Uncomment Selection")
         {
             Header = "Uncomment Selection",
             Icon = new IconModel("VsImageLib.UncommentCode16X"),
@@ -416,7 +419,7 @@ public class App : Application
             InputGesture = new KeyGesture(Key.L, KeyModifiers.Control | KeyModifiers.Shift)
         });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File", new MenuItemModel("Save")
+        windowService.RegisterMenuItem(MenuPaths.File, new MenuItemModel("Save")
         {
             Command = new AsyncRelayCommand(
                 () => Services.Resolve<IMainDockService>().CurrentDocument!.SaveAsync(),
@@ -426,17 +429,18 @@ public class App : Application
             Icon = new IconModel("VsImageLib.Save16XMd")
         });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File", new MenuItemModel("Save All")
+        windowService.RegisterMenuItem(MenuPaths.File, new MenuItemModel("Save All")
         {
             Command = new RelayCommand(() =>
             {
-                foreach (var file in Services.Resolve<IMainDockService>().OpenFiles) _ = file.Value.SaveAsync();
+                foreach (var file in Services.Resolve<IMainDockService>().OpenFiles.Values.Where(x => x.IsDirty).ToArray())
+                    _ = file.SaveAsync();
             }),
             Header = "Save All",
             InputGesture = new KeyGesture(Key.S, PlatformHelper.ControlKey | KeyModifiers.Shift),
             Icon = new IconModel("VsImageLib.SaveAll16X")
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File", new MenuItemModel("Close Tab")
+        windowService.RegisterMenuItem(MenuPaths.File, new MenuItemModel("Close Tab")
         {
             Command = new AsyncRelayCommand(
                 () => { var dockService = Services.Resolve<IMainDockService>(); return dockService.CloseFileAsync(dockService.CurrentDocument!.FullPath); },
@@ -445,7 +449,7 @@ public class App : Application
             InputGesture = new KeyGesture(Key.W, PlatformHelper.ControlKey),
             Icon = new IconModel("MaterialDesign.Close")
         });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File", new MenuItemModel("exit")
+        windowService.RegisterMenuItem(MenuPaths.File, new MenuItemModel("exit")
         {
             Command = new RelayCommand(() =>
             {
@@ -461,7 +465,7 @@ public class App : Application
 
         var applicationCommandService = Services.Resolve<IApplicationCommandService>();
 
-        applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Active light theme",
+        applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Activate light theme",
             () =>
             {
                 settingsService.SetSettingValue("General_SelectedTheme", "Light");
@@ -469,13 +473,31 @@ public class App : Application
             },
             () => settingsService.GetSettingValue<string>("General_SelectedTheme") != "Light"));
 
-        applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Active dark theme",
+        applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Activate dark theme",
             () =>
             {
                 settingsService.SetSettingValue("General_SelectedTheme", "Dark");
                 settingsService.Save(paths.SettingsPath);
             },
             () => settingsService.GetSettingValue<string>("General_SelectedTheme") != "Dark"));
+
+        applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Follow system theme",
+            () =>
+            {
+                settingsService.SetSettingValue(ThemeManager.ThemeKey, "System");
+                settingsService.Save(paths.SettingsPath);
+            },
+            () => settingsService.GetSettingValue<string>(ThemeManager.ThemeKey) != "System"));
+
+        foreach (var layout in new[] { ThemeManager.CompactLayout, ThemeManager.ClassicLayout })
+            applicationCommandService.RegisterCommand(new SimpleApplicationCommand(
+                $"Use {layout.ToLowerInvariant()} window layout",
+                () =>
+                {
+                    settingsService.SetSettingValue(ThemeManager.LayoutKey, layout);
+                    settingsService.Save(paths.SettingsPath);
+                },
+                () => settingsService.GetSettingValue<string>(ThemeManager.LayoutKey) != layout));
         
         applicationCommandService.RegisterCommand(new SimpleApplicationCommand("Restart",
             () =>
@@ -751,13 +773,12 @@ public class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
         {
-            DisableAvaloniaDataAnnotationValidation();
-
             var mainWindow = Services.Resolve<MainWindow>();
             mainWindow.NotificationManager = new WindowNotificationManager(mainWindow)
             {
                 Position = NotificationPosition.TopRight,
-                Margin = new Thickness(0, 55, 5, 0),
+                // Below the top bar and next to the tool window strip
+                Margin = new Thickness(0, 48, 32, 0),
                 BorderThickness = new Thickness(0),
                 MaxItems = 3
             };
@@ -765,7 +786,7 @@ public class App : Application
 
         Services.Resolve<IApplicationCommandService>().LoadKeyConfiguration();
 
-        Services.Resolve<ISettingsService>().GetSettingObservable<string>("General_SelectedTheme").Subscribe(x =>
+        Services.Resolve<IThemeService>().ActualThemeChanges.Subscribe(_ =>
         {
             TypeAssistanceIconStore.Instance.Load();
         });
@@ -874,11 +895,14 @@ public class App : Application
                 !glyphTypeface.FamilyName.Equals(familyName, StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            var glyphs = "iMW0_".Select(c => glyphTypeface.GetGlyph(c)).ToArray();
+            var map = glyphTypeface.CharacterToGlyphMap;
+            var glyphs = "iMW0_".Select(c => map.GetGlyph(c)).ToArray();
             if (glyphs.Any(x => x == 0)) return false;
 
-            var advance = glyphTypeface.GetGlyphAdvance(glyphs[0]);
-            return advance > 0 && glyphs.All(x => glyphTypeface.GetGlyphAdvance(x) == advance);
+            var advances = new ushort[glyphs.Length];
+            if (!glyphTypeface.TryGetHorizontalGlyphAdvances(glyphs, advances)) return false;
+
+            return advances[0] > 0 && advances.All(x => x == advances[0]);
         }
         catch
         {
@@ -922,15 +946,5 @@ public class App : Application
             .ExecuteAutoLaunchActions(Environment.GetEnvironmentVariable("ONEWARE_AUTOLAUNCH"));
 
         return Task.CompletedTask;
-    }
-
-    private void DisableAvaloniaDataAnnotationValidation()
-    {
-        // Get an array of plugins to remove
-        var dataValidationPluginsToRemove =
-            BindingPlugins.DataValidators.OfType<DataAnnotationsValidationPlugin>().ToArray();
-
-        // remove each entry found
-        foreach (var plugin in dataValidationPluginsToRemove) BindingPlugins.DataValidators.Remove(plugin);
     }
 }

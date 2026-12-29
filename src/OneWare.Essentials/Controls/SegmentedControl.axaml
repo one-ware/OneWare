@@ -66,4 +66,26 @@
             </Style>
         </ControlTheme>
     </Styles.Resources>
+
+    <!-- icons: flat 24 px icon segments for toolbars, looks like a row of icon toggle buttons -->
+    <Style Selector="controls|SegmentedControl.icons">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style Selector="controls|SegmentedControl.icons > controls|SegmentedControlItem">
+        <Setter Property="Width" Value="{DynamicResource ThemeControlHeight}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadius}" />
+    </Style>
+
+    <Style Selector="controls|SegmentedControl.icons > controls|SegmentedControlItem:selected">
+        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush4}" />
+        <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
+    </Style>
+
+    <Style Selector="controls|SegmentedControl.icons > controls|SegmentedControlItem:selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush3}" />
+    </Style>
 </Styles>

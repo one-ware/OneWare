@@ -2,13 +2,14 @@
 
     <Import Project="..\..\build\props\Base.props"/>
     <Import Project="..\..\build\props\Avalonia.Desktop.props"/>
+    <Import Project="..\..\build\props\Avalonia.Wayland.props"/>
 
     <PropertyGroup>
         <Version>$(StudioVersion)</Version>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <OutputType Condition="'$(Configuration.toUpper())' != 'DEBUG'">WinExe</OutputType>
         <OutputType Condition="'$(Configuration.toUpper())' == 'DEBUG'">Exe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ApplicationIcon>..\OneWare.Studio\Assets\icon.ico</ApplicationIcon>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>

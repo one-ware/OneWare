@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:viewModels="clr-namespace:OneWare.Core.ViewModels.Windows"
+             xmlns:views="clr-namespace:OneWare.Core.Views.Windows"
+             mc:Ignorable="d" d:DesignWidth="32" d:DesignHeight="450"
+             x:Class="OneWare.Core.Views.Windows.ToolWindowBar" Name="Root">
+
+    <UserControl.Styles>
+        <!-- Buttons have the same size as the icons in the title bar -->
+        <Style Selector="views|ToolWindowBar">
+            <Setter Property="Width" Value="32" />
+        </Style>
+        <Style Selector="Button.tool-window">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadius}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.tool-window Image">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+        </Style>
+
+        <Style Selector="Button.tool-window.open /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightHighBrush}" />
+        </Style>
+        <Style Selector="Button.tool-window.focused /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeAccentBrush3}" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="viewModels:ToolWindowItem">
+            <Button Classes="tool-window" Classes.open="{Binding IsOpen}" Classes.focused="{Binding IsFocused}"
+                    Command="{Binding ToggleCommand}" ToolTip.Tip="{Binding Dockable.Title}"
+                    ToolTip.Placement="{Binding #Root.ToolTipPlacement}"
+                    AutomationProperties.Name="{Binding Dockable.Title}">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Move to">
+                            <MenuItem Header="Left" Command="{Binding MoveLeftCommand}" />
+                            <MenuItem Header="Right" Command="{Binding MoveRightCommand}" />
+                            <MenuItem Header="Bottom" Command="{Binding MoveBottomCommand}" />
+                        </MenuItem>
+                        <MenuItem Header="Float" Command="{Binding FloatCommand}" />
+                        <Separator />
+                        <MenuItem Header="Close" Command="{Binding CloseCommand}" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <Panel>
+                    <Image Source="{Binding Tool.Icon, FallbackValue={x:Null}}" />
+                    <!-- Tools of plugins may have no icon -->
+                    <TextBlock Classes="semibold" Text="{Binding Initial}" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding Tool.Icon, FallbackValue={x:True}, Converter={x:Static ObjectConverters.IsNull}}" />
+                </Panel>
+            </Button>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <DockPanel Margin="0 0 0 4">
+        <ItemsControl DockPanel.Dock="Bottom" VerticalAlignment="Bottom" ItemsSource="{Binding #Root.BottomItems}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="4" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl VerticalAlignment="Top" ItemsSource="{Binding #Root.TopItems}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="4" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

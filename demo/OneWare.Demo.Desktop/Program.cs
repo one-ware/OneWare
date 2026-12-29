@@ -23,12 +23,6 @@ internal abstract class Program
             {
                 EnableMultiTouch = true
             })
-            .With(new Win32PlatformOptions
-            {
-                WinUICompositionBackdropCornerRadius = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-                    ? Environment.OSVersion.Version.Build >= 22000 ? 8 : 0
-                    : 0
-            })
             .WithOneWareFonts()
             .LogToTrace();
 

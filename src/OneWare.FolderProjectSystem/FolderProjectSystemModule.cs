@@ -39,7 +39,7 @@ public class FolderProjectSystemModule : OneWareModuleBase
                 Icon = new IconModel("VsImageLib.Folder16X")
             });
 
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/File/Open",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.FileOpen,
             new MenuItemModel("Folder")
             {
                 Header = "Folder",

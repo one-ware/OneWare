@@ -449,6 +449,11 @@ public class VhdlModule : OneWareModuleBase
         var fpgaService = serviceProvider.Resolve<FpgaService>();
 
         fpgaService.RegisterLanguage("VHDL", SupportedExtensions);
+        serviceProvider.Resolve<ILanguageManager>().RegisterTextMateLanguage("vhdl",
+            "avares://OneWare.Vhdl/Assets/vhdl.tmLanguage.json", SupportedExtensions);
+
+        // Everything below needs the language server, which is a separate process
+        if (OperatingSystem.IsBrowser()) return;
 
         var settingsService = serviceProvider.Resolve<ISettingsService>();
 
@@ -473,8 +478,6 @@ public class VhdlModule : OneWareModuleBase
             new ComboBoxSetting("Node Provider", VhdlNodeProvider.NodeProviderKey, [VhdlNodeProvider.NodeProviderKey]);
 
         serviceProvider.Resolve<IErrorService>().RegisterErrorSource(LspName);
-        serviceProvider.Resolve<ILanguageManager>().RegisterTextMateLanguage("vhdl",
-            "avares://OneWare.Vhdl/Assets/vhdl.tmLanguage.json", SupportedExtensions);
         serviceProvider.Resolve<ILanguageManager>()
             .RegisterService(typeof(LanguageServiceVhdl), true, SupportedExtensions);
 

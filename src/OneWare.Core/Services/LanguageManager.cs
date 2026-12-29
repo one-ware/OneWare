@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Reactive.Linq;
 using Avalonia.Media;
+using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Markdown.Avalonia.SyntaxHigh;
 using Markdown.Avalonia.SyntaxHigh.Extensions;
@@ -29,13 +30,14 @@ internal class LanguageManager : ObservableObject, ILanguageManager
 
     private IRawTheme _currentEditorTheme;
 
-    public LanguageManager(ISettingsService settingsService, IApplicationStateService applicationStateService)
+    public LanguageManager(ISettingsService settingsService, IApplicationStateService applicationStateService,
+        IThemeService themeService)
     {
         _currentEditorTheme = _textMateRegistryOptions.GetDefaultTheme();
 
         IDisposable? sub = null;
-        settingsService.GetSettingObservable<string>("General_SelectedTheme")
-            .Select(x => x == "Dark"
+        themeService.ActualThemeChanges
+            .Select(x => x == ThemeVariant.Dark
                 ? "Editor_SyntaxTheme_Dark"
                 : "Editor_SyntaxTheme_Light")
             .Subscribe(x =>

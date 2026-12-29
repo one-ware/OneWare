@@ -33,7 +33,7 @@ public static class OneWareStartupCommandLine
             new Option<string>("--oneware-dir") { Description = "Path to documents directory for OneWare Studio. (optional)" },
             new Option<string>("--oneware-projects-dir") { Description = "Path to default projects directory for OneWare Studio. (optional)" },
             new Option<string>("--oneware-appdata-dir") { Description = "Path to application data directory for OneWare Studio. (optional)" },
-            new Option<string>("--modules") { Description = "Adds plugin to OneWare Studio during initialization. (optional)" },
+            new Option<string>("--modules") { Description = "Loads plugin folders during initialization, separated by ';'. They replace installed plugins with the same id. (optional)" },
             new Option<string>("--autolaunch") { Description = "Auto launches a specific action after OneWare Studio is loaded. Can be used by plugins (optional)" },
             new Option<string>("--package-repository") { Description = "Overrides the package repository URL(s) used by OneWare Studio. Separate multiple URLs with ';'. (optional)" },
             new Option<string>("--configuration-profile") { Description = "Applies a configuration profile (settings, packages, package sources) at startup. Accepts a file path or an http(s) URL. (optional)" },

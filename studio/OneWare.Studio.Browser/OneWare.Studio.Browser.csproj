@@ -6,11 +6,18 @@
 
     <PropertyGroup>
         <Version>$(StudioVersion)</Version>
-        <TargetFramework>net10.0-browser</TargetFramework>
+        <TargetFramework>net11.0-browser</TargetFramework>
         <OutputType>Exe</OutputType>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <!--Enable Threading once dotnet runtime issues are resolved
-        <WasmEnableThreads>false</WasmEnableThreads>-->
+        <!-- Syntax highlighting runs on a background thread. The server has to send the COOP and COEP headers
+             (see wwwroot/.htaccess), the number of web workers is set in wwwroot/main.js. -->
+        <WasmEnableThreads>true</WasmEnableThreads>
+        <!-- Debug builds link with -O0 by default, and the threaded .NET runtime doesn't start then: the assertions of
+             Emscripten reject Module.wasmMemory ("cwrap is not a function") and the stack is placed at address 0. -->
+        <EmccLinkOptimizationFlag Condition="'$(Configuration)' != 'Release'">-O1</EmccLinkOptimizationFlag>
+        <!-- An own folder for the threaded build. The SDK only compares dates and would keep converted or trimmed .NET
+             libraries of a build without threads ("Your mono runtime and class libraries are out of sync"). -->
+        <IntermediateOutputPath Condition="'$(WasmEnableThreads)' == 'true'">$(BaseIntermediateOutputPath)$(Configuration)/threads/</IntermediateOutputPath>
     </PropertyGroup>
 
     <!--
@@ -24,6 +31,7 @@
     -->
 
     <ItemGroup>
+        <ProjectReference Include="..\..\src\OneWare.Verilog\OneWare.Verilog.csproj"/>
         <ProjectReference Include="..\..\src\OneWare.Vhdl\OneWare.Vhdl.csproj"/>
         <ProjectReference Include="..\OneWare.Studio\OneWare.Studio.csproj"/>
     </ItemGroup>
@@ -36,10 +44,19 @@
         <AvaloniaResource Include="Assets\**\*.*"/>
     </ItemGroup>
 
-    <ItemGroup>
-        <!--
-        <PackageReference Include="TextMateSharp.Wasm" Version="1.0.60"/>
-        -->
-    </ItemGroup>
+    <!-- Onigwrap (regular expressions of the syntax highlighting) refers to a library for the Emscripten version of the
+         SDK, but the newest one it has is for 3.1.56. That one is plain C and works with newer versions too. -->
+    <Target Name="UseAvailableOnigwrap" BeforeTargets="PrepareForBuild;_PrepareForBrowserWasmBuildNative;PrepareInputsForWasmBuild"
+            Condition="'$(OnigwrapWasmLibraryPath)' != ''">
+        <PropertyGroup>
+            <_OnigwrapThreading>st</_OnigwrapThreading>
+            <_OnigwrapThreading Condition="'$(WasmEnableThreads)' == 'true'">mt</_OnigwrapThreading>
+        </PropertyGroup>
+        <ItemGroup>
+            <_OnigwrapReference Include="@(NativeFileReference)" Condition="'%(Filename)' == 'libonigwrap'"/>
+            <NativeFileReference Remove="@(_OnigwrapReference)"/>
+            <NativeFileReference Include="$(OnigwrapWasmLibraryPath)/3.1.56/$(_OnigwrapThreading)/libonigwrap.a"/>
+        </ItemGroup>
+    </Target>
 
 </Project>

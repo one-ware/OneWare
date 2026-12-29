@@ -4,13 +4,19 @@
     <Import Project="..\..\build\props\Devlooped.CredentialManager.props"/>
     <Import Project="..\..\build\props\RestSharp.props"/>
     <Import Project="..\..\build\props\Microsoft.Bcl.Cryptography.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
+
+    <PropertyGroup>
+        <Description>ONE WARE Cloud integration for OneWare Studio: sign-in, account and the connection to cloud services.</Description>
+        <PackageTags>$(PackageTags);cloud</PackageTags>
+    </PropertyGroup>
     
     <ItemGroup>
         <ProjectReference Include="..\OneWare.Essentials\OneWare.Essentials.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
-      <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+      <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
+      <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
     </ItemGroup>
 </Project>

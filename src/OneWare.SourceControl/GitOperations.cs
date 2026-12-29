@@ -57,6 +57,39 @@ public static class GitOperations
         return Commands.Checkout(repository, branch);
     }
 
+    /// <summary>Stages one file. Characters like [ or * in its name are not treated as a pattern.</summary>
+    public static void StageFile(Repository repository, string path)
+    {
+        Commands.Stage(repository, GetRelativePath(repository, path),
+            new StageOptions { ExplicitPathsOptions = new ExplicitPathsOptions() });
+    }
+
+    /// <summary>Unstages one file. Characters like [ or * in its name are not treated as a pattern.</summary>
+    public static void UnstageFile(Repository repository, string path)
+    {
+        Commands.Unstage(repository, GetRelativePath(repository, path), new ExplicitPathsOptions());
+    }
+
+    /// <summary>
+    ///     Stages every change. Repositories inside of this one are skipped, because they cannot be added like a file.
+    /// </summary>
+    public static void StageAll(Repository repository)
+    {
+        var changed = repository.RetrieveStatus(new StatusOptions { RecurseUntrackedDirs = true })
+            .Where(x => (x.State & WorkdirChanges) != 0)
+            .Select(x => x.FilePath)
+            .ToArray();
+        var files = changed.Where(x => !x.EndsWith('/')).ToArray();
+
+        if (files.Length == changed.Length) Commands.Stage(repository, "*");
+        else if (files.Length > 0)
+            Commands.Stage(repository, files, new StageOptions { ExplicitPathsOptions = new ExplicitPathsOptions() });
+    }
+
+    private const FileStatus WorkdirChanges = FileStatus.NewInWorkdir | FileStatus.ModifiedInWorkdir |
+                                              FileStatus.DeletedFromWorkdir | FileStatus.TypeChangeInWorkdir |
+                                              FileStatus.RenamedInWorkdir | FileStatus.Conflicted;
+
     public static Commit Commit(Repository repository, string message, Signature signature, bool stagedOnly)
     {
         if (string.IsNullOrWhiteSpace(message))
@@ -64,8 +97,37 @@ public static class GitOperations
         // Do not let 'Commit All' silently mark unresolved conflicts as resolved.
         if (repository.Index.Conflicts.Any())
             throw new InvalidOperationException("Resolve and stage merge conflicts before committing.");
-        if (!stagedOnly) Commands.Stage(repository, "*");
+        if (!stagedOnly) StageAll(repository);
         return repository.Commit(message, signature, signature);
+    }
+
+    /// <summary>
+    ///     Replaces the last commit with one that has the given message and includes the staged changes.
+    ///     The author of the commit stays the same.
+    /// </summary>
+    public static Commit AmendCommit(Repository repository, string message, Signature committer)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            throw new ArgumentException("Enter a commit message before committing.", nameof(message));
+        var last = repository.Head.Tip ?? throw new InvalidOperationException("There is no commit to change.");
+        if (repository.Info.CurrentOperation != CurrentOperation.None || repository.Index.Conflicts.Any())
+            throw new InvalidOperationException("Finish the current merge before changing the last commit.");
+        return repository.Commit(message, last.Author, committer, new CommitOptions { AmendPreviousCommit = true });
+    }
+
+    public static void PushHead(Repository repository, PushOptions options)
+    {
+        RunPush(options, () => repository.Network.Push(repository.Head, options));
+    }
+
+    // The status callback is called from native code. An exception must not leave it, that ends the process on
+    // Linux and macOS.
+    private static void RunPush(PushOptions options, Action push)
+    {
+        string? error = null;
+        options.OnPushStatusError = x => error ??= $"Push rejected for {x.Reference}: {x.Message}";
+        push();
+        if (error != null) throw new InvalidOperationException(error);
     }
 
     public static Branch PublishBranch(Repository repository, string remoteName, PushOptions options)
@@ -73,8 +135,8 @@ public static class GitOperations
         if (repository.Info.IsHeadDetached || repository.Head.Tip == null)
             throw new InvalidOperationException("Check out a branch with at least one commit before publishing.");
         var head = repository.Head;
-        repository.Network.Push(repository.Network.Remotes[remoteName],
-            $"{head.CanonicalName}:{head.CanonicalName}", options);
+        RunPush(options, () => repository.Network.Push(repository.Network.Remotes[remoteName],
+            $"{head.CanonicalName}:{head.CanonicalName}", options));
         // Failed pushes must not leave behind upstream configuration.
         return repository.Branches.Update(head, b => b.Remote = remoteName, b => b.UpstreamBranch = head.CanonicalName);
     }
@@ -82,7 +144,8 @@ public static class GitOperations
     public static void DeleteRemoteBranch(Repository repository, Branch branch, PushOptions options)
     {
         var name = GetRemoteBranchName(branch);
-        repository.Network.Push(repository.Network.Remotes[branch.RemoteName], $":refs/heads/{name}", options);
+        RunPush(options, () => repository.Network.Push(repository.Network.Remotes[branch.RemoteName],
+            $":refs/heads/{name}", options));
         // libgit2 may already have removed the local tracking ref after the push.
         if (repository.Branches[branch.CanonicalName] is { } remaining) repository.Branches.Remove(remaining);
     }
@@ -90,11 +153,40 @@ public static class GitOperations
     public static void DiscardWorkingTreeFile(Repository repository, string path)
     {
         path = GetRelativePath(repository, path);
-        if (repository.Index[path] == null)
-            throw new InvalidOperationException("This file is not in the index. Delete untracked files separately.");
+        if (repository.Index[path] is not { } entry)
+            throw new InvalidOperationException(repository.Index.Conflicts[path] != null
+                ? "This file has merge conflicts. Resolve them before discarding changes."
+                : "This file is not in the index. Delete untracked files separately.");
+
+        // Checkout treats the path as a pattern, and an index with conflicts cannot be written to a tree
+        if (path.IndexOfAny(['*', '?', '[', '\\']) >= 0 || path[0] is '!' or '#' || repository.Index.Conflicts.Any())
+        {
+            RestoreFromIndex(repository, entry);
+            return;
+        }
+
         // Restore from the index, NOT HEAD: preserve any already staged changes.
         var tree = repository.Index.WriteToTree();
         repository.Checkout(tree, new[] { path }, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+    }
+
+    private static void RestoreFromIndex(Repository repository, IndexEntry entry)
+    {
+        if (entry.Mode is not (Mode.NonExecutableFile or Mode.NonExecutableGroupWritableFile or Mode.ExecutableFile) ||
+            repository.Lookup<Blob>(entry.Id) is not { } blob)
+            throw new InvalidOperationException($"'{entry.Path}' is not a regular file and cannot be restored.");
+
+        var fullPath = Path.Combine(repository.Info.WorkingDirectory, entry.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+
+        // Applies the line ending settings like a checkout
+        using (var content = blob.GetContentStream(new FilteringOptions(entry.Path)))
+        using (var file = File.Create(fullPath))
+            content.CopyTo(file);
+
+        if (entry.Mode == Mode.ExecutableFile && !OperatingSystem.IsWindows())
+            File.SetUnixFileMode(fullPath, File.GetUnixFileMode(fullPath) | UnixFileMode.UserExecute |
+                                           UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
     }
 
     public static void ResetTrackedChanges(Repository repository, ResetMode mode)
@@ -125,10 +217,12 @@ public static class GitOperations
     {
         var paths = new[] { GetRelativePath(repository, path) };
         var options = new CompareOptions { ContextLines = contextLines };
+        // The file may be gone, for example on another branch. That is a file without changes, not an error.
+        var explicitPaths = new ExplicitPathsOptions { ShouldFailOnUnmatchedPath = false };
         return staged
             ? repository.Diff.Compare<Patch>(repository.Head.Tip?.Tree, DiffTargets.Index, paths,
-                new ExplicitPathsOptions(), options)
-            : repository.Diff.Compare<Patch>(paths, true, new ExplicitPathsOptions(), options);
+                explicitPaths, options)
+            : repository.Diff.Compare<Patch>(paths, true, explicitPaths, options);
     }
 
     public sealed record CommitChange(string Path, string OldPath, ChangeKind Status);

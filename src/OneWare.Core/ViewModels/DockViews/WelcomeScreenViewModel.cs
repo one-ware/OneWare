@@ -11,9 +11,6 @@ namespace OneWare.Core.ViewModels.DockViews;
 
 public class WelcomeScreenViewModel : Document, IWelcomeScreenReceiver
 {
-    /// <summary>UI extension key for subtle hints below the app logo and version.</summary>
-    public const string HeaderExtensionKey = "WelcomeScreen_Header";
-
     private readonly IPaths _paths;
     private readonly IProjectManagerService _projectManager;
 
@@ -23,7 +20,7 @@ public class WelcomeScreenViewModel : Document, IWelcomeScreenReceiver
     {
         _paths = paths;
         _projectManager = projectManager;
-        HeaderExtensions = windowService.GetUiExtensions(HeaderExtensionKey);
+        HeaderExtensions = windowService.GetUiExtensions(UiExtensionPoints.WelcomeHeader);
         Id = "WelcomeScreen";
         Title = "Welcome";
     }
@@ -97,9 +94,10 @@ public class RecentFileViewModel : ObservableObject
     {
         Name = System.IO.Path.GetFileName(path);
         Path = path;
-        ShortenPath = Path.Length > MaxCharLength - Name.Length
-            ? string.Concat(Path[..(MaxCharLength - Name.Length)], "...")
-            : Path;
+
+        // Long names leave no room for the path, but show at least its start
+        var maxPathLength = Math.Max(10, MaxCharLength - Name.Length);
+        ShortenPath = Path.Length > maxPathLength ? string.Concat(Path.AsSpan(0, maxPathLength), "...") : Path;
     }
 
     public string Name { get; }

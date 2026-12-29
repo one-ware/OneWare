@@ -12,6 +12,7 @@ public class FileWatchInstance : IDisposable
     private readonly IExtendedDocument _document;
     private readonly FileSystemWatcher? _fileSystemWatcher;
     private readonly Lock _lock = new();
+    private readonly IDisposable? _settingSubscription;
     private DispatcherTimer? _timer;
 
     public FileWatchInstance(IExtendedDocument document, ISettingsService settingsService, ILogger logger)
@@ -34,7 +35,7 @@ public class FileWatchInstance : IDisposable
             _fileSystemWatcher.Renamed += File_Changed;
             _fileSystemWatcher.Created += File_Changed;
 
-            settingsService.GetSettingObservable<bool>("Editor_DetectExternalChanges").Subscribe(x =>
+            _settingSubscription = settingsService.GetSettingObservable<bool>("Editor_DetectExternalChanges").Subscribe(x =>
             {
                 _fileSystemWatcher.EnableRaisingEvents = x;
 
@@ -58,6 +59,7 @@ public class FileWatchInstance : IDisposable
 
     public void Dispose()
     {
+        _settingSubscription?.Dispose();
         _timer?.Stop();
         _fileSystemWatcher?.Dispose();
     }

@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Reactive.Linq;
 using System.Threading;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
-using Avalonia.ReactiveUI;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -80,7 +80,7 @@ public partial class CommandManagerViewModel : FlexibleWindowViewModelBase
 
         _allTab.WhenValueChanged(x => x.SearchText)
             .Throttle(TimeSpan.FromMilliseconds(150))
-            .ObserveOn(AvaloniaScheduler.Instance)
+            .ObserveOn(UiScheduler.Instance)
             .Subscribe(text => _ = UpdateFileSearchAsync(_allTab, text));
         _filesTab.WhenValueChanged(x => x.SearchText)
             .Throttle(TimeSpan.FromMilliseconds(150))
@@ -150,7 +150,7 @@ public partial class CommandManagerViewModel : FlexibleWindowViewModelBase
 
         foreach (var project in _projectExplorerService.Projects)
         {
-            foreach (var relativePath in project.GetFiles())
+            foreach (var relativePath in project.GetFiles("*", true, project.ShowHiddenFiles))
             {
                 if (token.IsCancellationRequested) return Array.Empty<IApplicationCommand>();
                 
@@ -264,7 +264,7 @@ public partial class CommandManagerViewModel : FlexibleWindowViewModelBase
         await _windowService.ShowDialogAsync(new AssignGestureView
         {
             DataContext = new AssignGestureViewModel(SelectedTab.SelectedItem.Command)
-        }, window.Host);
+        }, window.Host ?? TopLevel.GetTopLevel(window) as Window);
 
         _applicationCommandService.SaveKeyConfiguration();
 

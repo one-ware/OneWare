@@ -48,20 +48,57 @@ public class GitRepositoryModel : ObservableObject, IDisposable
     public Branch? HeadBranch
     {
         get => _headBranch;
-        set => SetProperty(ref _headBranch, value);
+        set
+        {
+            // LibGit2Sharp only compares the name, a branch with a new commit counts as equal
+            if (ReferenceEquals(_headBranch, value)) return;
+            _headBranch = value;
+            OnPropertyChanged();
+        }
     }
 
     public int PullCommits
     {
         get => _pullCommits;
-        set => SetProperty(ref _pullCommits, value);
+        set
+        {
+            if (SetProperty(ref _pullCommits, value)) OnPropertyChanged(nameof(HasIncomingCommits));
+        }
+    }
+
+    public bool HasIncomingCommits => PullCommits > 0;
+
+    /// <summary>Whether the current branch tracks a remote branch it can be updated from.</summary>
+    public bool HasUpstream
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    }
+
+    /// <summary>Whether the current branch only exists locally and can be published to a remote.</summary>
+    public bool CanPublish
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    }
+
+    /// <summary>Whether there is nothing to commit.</summary>
+    public bool IsClean
+    {
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     public int PushCommits
     {
         get => _pushCommits;
-        set => SetProperty(ref _pushCommits, value);
+        set
+        {
+            if (SetProperty(ref _pushCommits, value)) OnPropertyChanged(nameof(HasOutgoingCommits));
+        }
     }
+
+    public bool HasOutgoingCommits => PushCommits > 0;
 
     public ObservableCollection<MenuItemModel> AvailableBranchesMenu { get; } = new();
 
@@ -121,6 +158,9 @@ public class GitRepositoryModel : ObservableObject, IDisposable
                 HeadBranch.Tip?.Sha != snapshot.Head.Tip?.Sha || HeadBranch.IsTracking != snapshot.Head.IsTracking)
                 HeadBranch = snapshot.Head;
 
+            HasUpstream = snapshot.Head.IsTracking;
+            CanPublish = !HasUpstream && snapshot.Head.Tip != null && !Repository.Info.IsHeadDetached;
+
             UpdateBranchMenu(sourceControlViewModel, snapshot.Branches);
 
             if (snapshot.History is { } history)
@@ -132,6 +172,7 @@ public class GitRepositoryModel : ObservableObject, IDisposable
             StagedChanges.Update(snapshot.Files.Staged, SetIcon);
             MergeChanges.Update(snapshot.Files.Merge, SetIcon);
             Changes.Update(snapshot.Files.Unstaged, SetIcon);
+            IsClean = StagedChanges.Count + MergeChanges.Count + Changes.Count == 0;
 
             PullCommits = snapshot.Behind;
             PushCommits = snapshot.Ahead;
@@ -296,11 +337,21 @@ public class GitRepositoryModel : ObservableObject, IDisposable
         if (head.Tip == null) return new HistoryPage([], refs, null, false);
 
         if (Repository.Info.IsHeadDetached) AddRef(head.Tip.Sha, new GitRefInfo("HEAD", GitRefKind.Head, true));
+        // A branch and its remote at the same commit are one badge, which leaves more room for the message
+        var upstreams = branches.Where(x => !x.IsRemote && x.Tip != null)
+            .Select(x => (Branch: x.CanonicalName, x.Tip.Sha,
+                Remote: x.TrackedBranch ?? branches.FirstOrDefault(r => r.IsRemote && r.FriendlyName == $"origin/{x.FriendlyName}")))
+            .Where(x => x.Remote?.Tip?.Sha == x.Sha)
+            .ToDictionary(x => x.Branch, x => x.Remote!);
+        var combined = upstreams.Values.Select(x => x.CanonicalName).ToHashSet();
+
         foreach (var branch in branches)
         {
+            if (combined.Contains(branch.CanonicalName)) continue;
             if (branch.IsRemote && branch.FriendlyName.EndsWith("/HEAD", StringComparison.Ordinal)) continue;
             AddRef(branch.Tip?.Sha, new GitRefInfo(branch.FriendlyName,
-                branch.IsRemote ? GitRefKind.RemoteBranch : GitRefKind.LocalBranch, branch.IsCurrentRepositoryHead));
+                branch.IsRemote ? GitRefKind.RemoteBranch : GitRefKind.LocalBranch, branch.IsCurrentRepositoryHead,
+                upstreams.GetValueOrDefault(branch.CanonicalName)?.FriendlyName));
         }
 
         foreach (var tag in Repository.Tags)
@@ -366,6 +417,7 @@ public class GitRepositoryModel : ObservableObject, IDisposable
         if (!expanded || row.Files.Count > 0 || row.IsLoadingFiles) return;
 
         row.IsLoadingFiles = true;
+        row.HasNoFiles = false;
         try
         {
             var gitDirectory = Repository.Info.Path;
@@ -386,6 +438,8 @@ public class GitRepositoryModel : ObservableObject, IDisposable
                     FileIcon = FileIconService?.GetFileIconModel(Path.GetExtension(change.Path))
                 });
             }
+
+            row.HasNoFiles = row.Files.Count == 0;
         }
         catch (Exception e)
         {

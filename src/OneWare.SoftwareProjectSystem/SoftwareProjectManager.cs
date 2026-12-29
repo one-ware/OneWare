@@ -39,7 +39,8 @@ public class SoftwareProjectManager : IProjectManager
     public async Task ReloadProjectAsync(IProjectRoot project)
     {
         if (project is not SoftwareProjectRoot root) return;
-        await root.LoadAsync();
+        // Keep the last working state while the project file has errors
+        if (!await root.LoadAsync()) return;
         await root.InitializeAsync();
     }
 

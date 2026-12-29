@@ -192,11 +192,11 @@
         <Setter Property="Padding" Value="6 1" />
     </Style>
 
-    <!-- Top-level menu items in the accent status bar (see Border.statusbar): translucent white highlight -->
+    <!-- Top-level menu items in the status bar (see Border.statusbar) -->
     <Style Selector="Border.statusbar Menu > MenuItem:pointerover /template/ Border#root,
                      Border.statusbar Menu > MenuItem:selected /template/ Border#root,
                      Border.statusbar Menu > MenuItem:open /template/ Border#root">
-        <Setter Property="Background" Value="{DynamicResource HighlightForegroundLowBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ThemeControlHighlightMidBrush}" />
     </Style>
 
 </Styles>

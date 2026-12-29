@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:windows="clr-namespace:OneWare.Core.ViewModels.Windows"
+             xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="30"
+             x:Class="OneWare.Core.Views.Windows.ClassicTitleBar" x:DataType="windows:MainWindowViewModel">
+    <!-- Icon and menu, classic layout only -->
+    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Left">
+        <Image Name="AppIcon" IsHitTestVisible="False" Width="20" Height="20"
+               Source="{Binding Paths.AppIconPath, Converter={x:Static converters:SharedConverters.PathToBitmapConverter}}" />
+
+        <Menu Height="30" Name="MainMenu" Classes="BindMainMenu" ItemsSource="{Binding MainMenu}">
+            <Menu.Styles>
+                <Style Selector="Menu > MenuItem AccessText">
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
+            </Menu.Styles>
+        </Menu>
+    </StackPanel>
+</UserControl>

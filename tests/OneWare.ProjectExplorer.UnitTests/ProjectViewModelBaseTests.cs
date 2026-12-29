@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia.Headless.XUnit;
 using OneWare.Essentials.Models;
 using OneWare.ProjectExplorer.ViewModels;
 using Xunit;
@@ -9,7 +10,7 @@ public class ProjectViewModelBaseTests
 {
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "oneware-tests", "design");
 
-    [Fact]
+    [AvaloniaFact]
     public void SameFolderCanBeLoadedAsDifferentProjectTypes()
     {
         var explorer = new TestProjectViewModel();
@@ -26,7 +27,7 @@ public class ProjectViewModelBaseTests
                 Path.Combine(Folder, "design.fpgaproj"))));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void FileResolvesToTypedProjectWhenFolderIsLoadedTwice()
     {
         var explorer = new TestProjectViewModel();
@@ -39,7 +40,7 @@ public class ProjectViewModelBaseTests
         Assert.Same(fpgaProject, explorer.GetRootFromFile(Path.Combine(Folder, "src", "top.vhd")));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void FileResolvesToMostSpecificRootAndIgnoresSiblingPrefix()
     {
         var explorer = new TestProjectViewModel();

@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:windows="clr-namespace:OneWare.Core.ViewModels.Windows"
+             xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:views="clr-namespace:OneWare.Core.Views.Windows"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="40"
+             x:Class="OneWare.Core.Views.Windows.ClassicToolBar" x:DataType="windows:MainWindowViewModel">
+
+    <!-- Toolbar row below the menu, classic layout only -->
+    <UserControl.Styles>
+        <Style Selector="ComboBox.project-selector">
+            <Setter Property="Width" Value="200" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel Margin="4 4" Name="IconTray" LastChildFill="False">
+
+        <StackPanel DockPanel.Dock="Left" Classes="toolbar" Height="28" VerticalAlignment="Center">
+
+            <Button Classes="icon" ToolTip.Tip="Undo"
+                    Command="{Binding MainDockService.CurrentDocument.Undo}">
+                <PathIcon Data="{StaticResource Icon.Undo}" />
+            </Button>
+            <Button Classes="icon" ToolTip.Tip="Redo"
+                    Command="{Binding MainDockService.CurrentDocument.Redo}">
+                <PathIcon Data="{StaticResource Icon.Redo}" />
+            </Button>
+
+            <Border Classes="RoundBorder" Margin="4 0 0 0" Padding="1">
+                <StackPanel Classes="toolbar">
+                    <controls:UiExtensionCollection Extensions="{Binding ProjectSelectorExtension}" />
+                    <controls:UiExtensionCollection Extensions="{Binding RoundToolBarExtension}" />
+                    <StackPanel Classes="toolbar"
+                                IsVisible="{Binding ApplicationStateService.ActiveProcess.Terminate, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Separator />
+                        <Button Classes="icon" ToolTip.Tip="Stop"
+                                Command="{Binding ApplicationStateService.TerminateActiveDialogAsync}">
+                            <PathIcon Classes="error" Data="{StaticResource Icon.Stop}" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <controls:UiExtensionCollection Extensions="{Binding LeftToolBarExtension}" />
+
+        </StackPanel>
+
+        <views:MainToolBarButtons DockPanel.Dock="Right" />
+    </DockPanel>
+</UserControl>

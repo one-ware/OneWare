@@ -38,7 +38,7 @@ public class OneWareCloudIntegrationModule : OneWareModuleBase
                 new TextBoxSetting("Host", OfficialHost, OfficialHost));
         serviceProvider.Resolve<ISettingsService>().RegisterCustom("General", "OneWare Cloud", OneWareAccountUserIdKey,
             serviceProvider.Resolve<OneWareCloudAccountSetting>());
-        serviceProvider.Resolve<IWindowService>().RegisterUiExtension("MainWindow_BottomRightExtension",
+        serviceProvider.Resolve<IWindowService>().RegisterUiExtension(UiExtensionPoints.StatusBarRight,
             new OneWareUiExtension(_ =>
                 new CloudIntegrationMainWindowBottomRightExtension
                 {
@@ -46,7 +46,7 @@ public class OneWareCloudIntegrationModule : OneWareModuleBase
                 }));
 
 
-        serviceProvider.Resolve<IWindowService>().RegisterUiExtension("MainWindow_RightToolBarExtension",
+        serviceProvider.Resolve<IWindowService>().RegisterUiExtension(UiExtensionPoints.MainToolBarRight,
             new OneWareUiExtension(_ =>
                 new OneWareCloudAccountFlyoutView
                 {
@@ -55,7 +55,7 @@ public class OneWareCloudIntegrationModule : OneWareModuleBase
 
         RegisterIpcCommands(serviceProvider);
 
-        serviceProvider.Resolve<IWindowService>().RegisterMenuItem("MainWindow_MainMenu/Help",
+        serviceProvider.Resolve<IWindowService>().RegisterMenuItem(MenuPaths.Help,
             new MenuItemModel("Feedback")
             {
                 Header = "Send Feedback",

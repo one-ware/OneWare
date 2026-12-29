@@ -1,3 +1,84 @@
+## 2027.1.0
+
+- OneWare Studio now uses calendar versioning (`YYYY.N.patch`)
+- Updated to .NET 11 and Avalonia 12.2, including the new window decorations
+- Updated OpenCV to OpenCvSharp5 5.1
+- New compact window layout: title bar, menu and toolbar share one row, tool windows open and close from icons at the
+  window edges, and the status bar shows the path of the open file. The previous layout is still available under
+  Settings > General > Appearance > Window Layout ("Classic")
+- On Linux, windows now have the same title bar as on Windows instead of the one of the desktop environment. The
+  previous title bar is still available under Settings > General > Appearance > Use System Title Bar
+- Added an experimental setting to use Wayland directly instead of XWayland (Settings > Experimental > Environment)
+- Menus, flyouts, tooltips, notifications and the command palette are translucent and blur what is behind them, and
+  the title bar has a soft glow in the accent color. This can be turned off under Settings > General > Appearance > Transparency Effects
+- On Linux with X11, selecting text in the editor and clicking with the middle mouse button inserts it
+- Cleaner status bar: it no longer is a strip in the accent color, and only shows what applies to the open file
+- The browser version works again and highlights VHDL and Verilog
+- New splash screen
+- Added a "System" theme that follows the operating system, and a selectable accent color
+- Extensions that use functions missing in this version are now detected before they are loaded, and the report
+  lists what is missing
+- Extensions now ship an `oneware-plugin.json` manifest instead of `compatibility.txt`. Extensions built for 1.x
+  are not loaded and need an update for 2027.1
+- Extensions built for a 2027 release keep working on all later 2027 releases
+- Added commands to the Copilot chat: type `/` for a list with completion, for example `/remote on`, `/compact`,
+  `/context` or `/review`, and to run skills
+- The markdown editor and its preview scroll together, in both directions, and a toolbar adds buttons for headings,
+  bold (`Ctrl+B`), italic (`Ctrl+I`), code, links, lists, tasks and quotes. The layout chosen last is remembered
+- Rendered Markdown (preview, chat, changelog and package pages) has a new, cleaner look similar to GitHub. Task lists
+  show check boxes, notes such as `> [!NOTE]` and `> [!WARNING]` are highlighted, and numbered lists keep their
+  first number
+- Plugin development: the new `OneWare.Plugin.Sdk` sets up plugin projects, starts OneWare Studio with the plugin on
+  `dotnet run`, creates the release files and can build plugins against an OneWare checkout without NuGet packages
+- `--modules` accepts several plugin folders separated by `;`, and they replace installed plugins with the same id
+- Removed APIs that were marked obsolete in 1.x. See the plugin migration guide in `docs/PluginDevelopment.md`
+- The project explorer shows hidden files such as `.gitignore` dimmed, and a button next to the search box hides
+  them. Files of version control systems and the operating system (`.git`, `.DS_Store`, `Thumbs.db`) never show up
+- The project explorer no longer opens folders by itself when files change on disk, and open tabs follow renamed
+  files and folders
+- Fixed folders in the project explorer that looked open but did not show their files, for example after opening them
+  with the arrow keys
+- Files with unsaved changes are no longer reloaded silently when another program changes them, OneWare asks first
+- Files keep their encoding when they are saved, including files that are not UTF-8
+- Find and replace now uses the text of open files with unsaved changes, updates when a search option changes and
+  no longer blocks the window in large projects
+- Package updates only replace the installed version once the new one is downloaded, and failed downloads leave
+  nothing behind
+- Project files with errors are no longer replaced by an empty project, and creating an FPGA project no longer
+  overwrites an existing one
+- The constraint editor no longer switches to another board when the board of the project is missing
+- Fixed icons sometimes missing in the project explorer
+- The description next to the code completion list stays next to the selected entry, and the list no longer covers the
+  current line at the bottom of the window
+- Added an "Update Project" button next to the current Git branch, which pulls incoming commits and shows how many
+  there are
+- Improved source control panel: push or publish next to the branch, amend the last commit, "Commit and Push",
+  `Ctrl+Enter` to commit, files sorted from A to Z, one badge for a branch and its remote, and new branches from any
+  commit in the graph
+- Redesigned the notifications that slide in: compact cards with an icon for the type and a bar for the remaining
+  time. They stay open while the pointer is over them
+- Fixed errors about unmatched paths when switching the Git branch while comparison tabs are open
+- F11 toggles full screen. The title bar no longer covers the tool windows there and has a button to leave it
+- Windows no longer have rounded corners while they are maximized, snapped or in full screen
+- Fixed a crash at startup when a recent project has a very long name
+- Fixed changes in large files not being marked as unsaved
+- Fixed an error in the output when extensions are refreshed while others are being installed
+- Fixed a crash when two instances with separate data folders start at the same time
+- Fixed removed keyboard shortcuts coming back after a restart
+- Fixed backups of unsaved files not being offered after a crash in some cases
+- Fixed "Discard", "Stage" and "Unstage" also affecting other files when a file name contains `[`, `*` or `?`
+- Fixed accepting merge conflicts removing characters around the conflict, and conflicts in the first line being
+  ignored
+- Fixed "Stage All" and "Commit All" failing when the project contains another Git repository, and "Discard" failing
+  while there are merge conflicts
+- Fixed empty comparisons for files with a single line
+- Fixed a crash on Linux and macOS when a push is rejected
+- Fixed shells continuing to run on Linux and macOS after their terminal was closed
+- Fixed the serial monitor crashing when a device is unplugged, and its command history
+- Fixed pausing a program in the debugger on Windows, breakpoints that were removed while the program runs, and GDB
+  continuing to run after closing the Studio
+- Improved performance of the output with a large amount of text
+
 ## 1.0.48
 
 - Fixed the project explorer not showing existing files when creating an FPGA project in an existing folder

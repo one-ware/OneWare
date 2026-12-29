@@ -36,15 +36,21 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border Grid.ColumnSpan="2" Padding="4">
+        <DockPanel Margin="4">
+            <ToggleButton DockPanel.Dock="Right" Classes="icon" Margin="4 0 0 0"
+                          IsChecked="{Binding ShowHiddenFiles}" ToolTip.Tip="Show hidden files"
+                          AutomationProperties.Name="Show hidden files">
+                <PathIcon Data="{StaticResource Icon.Eye}" />
+            </ToggleButton>
             <controls:SearchBox SearchText="{Binding SearchString, Mode=TwoWay}" x:Name="SearchBox" />
-        </Border>
+        </DockPanel>
 
         <projectExplorer:TreeDataGridCustom Grid.Row="1" CanUserSortColumns="False"
                                             ShowColumnHeaders="False"
                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                             CanUserResizeColumns="False"
                                             AutoDragDropRows="False"
+                                            views:TreeDataGridExtension.SyncIsExpanded="True"
                                             Source="{Binding Source}">
             <Interaction.Behaviors>
                 <ContextDropBehavior Handler="{StaticResource ProjectExplorerViewDropHandler}" />
@@ -61,7 +67,8 @@
             </TreeDataGrid.ContextMenu>
             <TreeDataGrid.Resources>
                 <DataTemplate x:Key="ProjectExplorerColumnTemplate" DataType="models:IProjectExplorerNode">
-                    <Grid ColumnDefinitions="20, *" Background="{DynamicResource ThemeControlTransparentBrush}">
+                    <Grid ColumnDefinitions="20, *" Background="{DynamicResource ThemeControlTransparentBrush}"
+                          Classes.hidden-entry="{Binding IsHidden}">
                         <Interaction.Behaviors>
                             <behaviors1:ProjectExplorerProjectEntryModificationBehavior />
                             <behaviors1:ProjectExplorerViewDragBehavior />
@@ -81,6 +88,9 @@
                 </DataTemplate>
             </TreeDataGrid.Resources>
             <TreeDataGrid.Styles>
+                <Style Selector="Grid.hidden-entry">
+                    <Setter Property="Opacity" Value="0.6" />
+                </Style>
                 <Style Selector="TreeDataGridRow" x:DataType="models:IProjectExplorerNode">
                     <Setter Property="Background" Value="{Binding Background}" />
                     <Setter Property="Interaction.Behaviors">
@@ -93,17 +103,6 @@
                 </Style>
                 <Style Selector="TreeDataGridRow TextBox:disabled /template/ Border#border">
                     <Setter Property="Opacity" Value="1" />
-                </Style>
-                <!-- Manual two-way binding to Property IsExpanded -->
-                <!-- If IsExpanded is bound directly, an unhandled exception when measuring the UI will occur -->
-                <!-- Furthermore, it doesn't work to use the Func<bool> isExpanded property in the HierarchicalDataSource -->
-                <Style Selector="TreeDataGridExpanderCell" x:DataType="models:IProjectFolder">
-                    <Setter Property="views:TreeDataGridExtension.IsExpandedExtension"
-                            Value="{Binding IsExpanded, Mode=OneWay}" />
-                </Style>
-                <Style Selector="TreeDataGridExpanderCell /template/ ToggleButton#ExpanderToggleButton"
-                       x:DataType="models:IProjectFolder">
-                    <Setter Property="Command" Value="{Binding SetIsExpanded}" />
                 </Style>
             </TreeDataGrid.Styles>
         </projectExplorer:TreeDataGridCustom>

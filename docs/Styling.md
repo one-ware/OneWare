@@ -57,6 +57,7 @@ Each key exists as a `...Color` and a `...Brush`.
 | `HighlightForegroundLowBrush`, `HighlightForegroundMidBrush` | Hover / pressed overlay for controls on an accent fill |
 | `SuccessBrush`, `WarningBrush`, `ErrorBrush`, `InfoBrush`, `NeutralBrush` | Status colors (`NeutralBrush` is the grey default badge fill) |
 | `SuccessLowBrush`, `WarningLowBrush`, `ErrorLowBrush`, `InfoLowBrush` | Tinted status backgrounds |
+| `AlertNoteBrush`, `AlertTipBrush`, `AlertImportantBrush`, `AlertWarningBrush`, `AlertCautionBrush` | Alerts in rendered Markdown (Brush only), readable as text in light and dark |
 | `DebugExecutionLineBrush` / `DebugExecutionLineAccentBrush` | Editor line where the debugger is halted (fill / left bar, drawn by `ExecutionLineRenderer`) |
 
 Non-color tokens:
@@ -71,6 +72,18 @@ Non-color tokens:
 | `FontSizeBadge` / `Small` / `Normal` / `Medium` / `Large` / `XLarge` / `XXLarge` | 10 / 11 / 12 / 13 / 16 / 20 / 26 |
 
 Legacy keys such as `GreenAccent` are kept as aliases.
+
+### Theme and accent
+
+The user picks `Dark`, `Light` or `System`, and an accent color (`General_AccentColor`), in the settings.
+`ThemeAccentBrush` and everything derived from it follow the accent at runtime, so never assume that it is blue.
+
+In C#, use `IThemeService.ActualTheme` / `ActualThemeChanges`, or `ActualThemeVariant` on a control. Don't read
+`Application.RequestedThemeVariant` or the theme setting, because with `System` neither says which theme is shown:
+
+```csharp
+Application.Current!.TryGetResource("ErrorBrush", Application.Current.ActualThemeVariant, out var brush);
+```
 
 Fonts: the UI uses the platform font (`$Default`, also available as `ContentControlThemeFontFamily`): Segoe UI on
 Windows, SF Pro on macOS, and the bundled Inter on Linux and in the browser (set up by `AppBuilder.WithOneWareFonts()`).
@@ -162,9 +175,10 @@ a fixed square instead, so an inline `Width` / `Height` of any size wins.
 | `inset-content` | Put directly inside `inset` when the content has its own backgrounds; clips it inside the rounded outline |
 | `header` / `footer` | Bar with a bottom / top divider |
 | `editor-bar` | Contextual bar above an editor (`EditView_Top` extensions), see below |
-| `statusbar` | Accent strip at the bottom of the window; text, icons, buttons and top-level menu items are white in both themes (popups opened from it keep the normal colors) |
+| `statusbar` | Quiet row at the bottom of the window (`StatusBar`). Text, icons, buttons and top-level menu items are muted and light up on hover. Use `PathIcon`s, white images are invisible in the light theme |
 | `divider` (+ `vertical`) | 1 px line |
 | `overlay` | Floating popup surface with shadow |
+| `overlay glass-frame` with a `glass-surface` inside | Popup surface that is translucent and blurs what is behind it, see [Transparency](#transparency) |
 | `badge` (+ `accent` `success` `warning` `error`, `small` for dense rows) | Solid status pill (neutral grey by default) with small white text, dark on `success`; put a `TextBlock` inside. Not a container for buttons, use `inset` for that |
 | `ItemsControl.tags` | Row of `badge small` pills for `ProjectExplorerTag` items (project explorer file tags) |
 | `callout` (+ `success` `warning` `error`) | Inline info box |
@@ -179,6 +193,36 @@ cards. Tool headers have a 25 px surface plus a neutral 1 px separator towards t
 (`Border.dock-card-header-outline`) use the accent color.
 Document tabs sit above the card on the background; the accent separator forms the card's top edge. Tool and document views therefore need no outer
 border or corner radius of their own, and should not add margins to keep content away from the card edge.
+
+### Window layouts
+
+The user picks the window layout in the settings (`General_WindowLayout`). Views have to work in both:
+
+- `Compact` (default): one 40 px bar (`CompactTopBar`) holds the menu button, project, branch and run buttons, all on the left. Tool
+  windows are opened and closed from the icon strips at the window edges (`ToolWindowBar`), so their docks have no tabs
+  (`DockControl.compact` in `Dock.axaml`). The status bar shows the path of the open file.
+- `Classic`: menu in the title bar, a separate toolbar row (`ClassicToolBar`) and tool windows as tabs.
+
+The icon strip shows the `Icon` and `Title` of the tool, so every tool view model needs both. The strips are 32 px
+wide, with 26 px buttons and 16 px icons like in the title bar.
+
+### Window decorations
+
+`WindowDecorations.axaml` (`OneWare.Core`) draws the border and the caption buttons of windows that set
+`ExtendClientAreaToDecorationsHint`. On Linux this applies to X11 and Wayland, unless `General_UseSystemTitleBar` is on:
+
+- There is no shadow. Window managers on X11 would treat its area as part of the window.
+- The resize grips are part of the theme, because the ones of Avalonia are only as wide as the border (1 px).
+- `TitleBarBehavior` moves the window and maximizes it on double click. Avalonia hands every press on an element with the
+  role `TitleBar` to the window manager, so double clicks would not arrive.
+- The caption buttons are as high as the title bar and touch the edges of the window. The close button turns red.
+
+On Windows 11 the system draws the border and rounds the corners, and leaves both out while a window is snapped or
+maximized. Do not set a `CornerRadius` on windows or on content at their edges.
+
+`AdvancedWindow` keeps its title bar in full screen, with buttons to leave it and to close the window.
+
+Views must leave the space of the caption buttons free and must not assume that the window has a system title bar.
 
 ### Inputs and lists
 
@@ -195,9 +239,11 @@ border or corner radius of their own, and should not add margins to keep content
   draw tick marks. Set `Foreground` (fill) or `Background` (track) to recolor it.
 - `ToggleSwitch`: `small` (compact 32×16 track with `Content` as a label to its right, fits a 24 px toolbar). Applied
   automatically inside `StackPanel.toolbar`. `OnContent` / `OffContent` are not shown in this variant.
-- `ListBox`: `transparent`, `InvisibleSelection`. By default it is an inset field (control background, low border,
-  same corner radius as `TextBox`). Setting `BorderThickness="0"` makes it square for lists that sit edge-to-edge in a panel.
+- `ListBox`: `transparent`, `docked` (below a toolbar inside `inset`, with only a line on top), `InvisibleSelection`.
+  By default it is an inset field (control background, low border, same corner radius as `TextBox`). Setting `BorderThickness="0"` makes it square for lists that sit edge-to-edge in a panel.
   Items are rounded rows with a hover highlight and an accent selection.
+- `SegmentedControl`: `icons` (flat 24 px icon segments for toolbars, accent tint on the selected one like a checked
+  icon `ToggleButton`). Without a class it is a bordered control for text segments.
 - `TabStrip`: `pills` (compact rounded tabs that fit a 24 px toolbar, accent tint on the selected one). Put it in a
   `header` next to the toolbar and bind its `SelectedIndex` to a `TabControl` with `no-strip`, which hides the
   control's own tab row and only shows the selected content. The Debugger panel uses this.
@@ -217,6 +263,34 @@ border or corner radius of their own, and should not add margins to keep content
   normal `TextBlock`.
 - `TreeDataGrid`: themed app-wide (`Controls/TreeDataGrid.axaml`), so no local theme include is needed. It has compact
   rows with a hover highlight, an accent selection and a 16 px indent per level. The Project Explorer and Problems panels use it.
+
+### Transparency
+
+With `General_TransparencyEffects` (on by default) the main window has the class `glass`. `Glass.axaml` then makes its
+menus, context menus, flyouts, drop-downs and tooltips translucent (`ThemeGlassBrush`) and blurs what is behind them
+with `BackdropEffect`. Nothing has to be set in views.
+
+- A backdrop effect only sees the content of its own window. Popups of the main window therefore use the overlay layer
+  instead of a native window, and cannot reach beyond the edges of the window.
+- `ThemeGlowBrush` puts a soft light in the accent color behind the title bar and the icon strips (`PART_Glow` in
+  `AdvancedWindow.axaml`). Content between the window and the docks must not have an opaque background.
+- Floating tool windows and dialogs don't have the class, their popups stay opaque.
+- Use `:is(Window).glass` in selectors. `Window.glass` does not match the main window, which is an `AdvancedWindow`.
+- For own floating surfaces put a `Border.glass-surface` into a `Border.overlay.glass-frame`. The outer border keeps the
+  shadow, the inner one is clipped to the rounded corners.
+- Popups of the code editor (completion, signature help, rename) call `EditorPopupHelper`. It also uses the overlay layer
+  on Wayland, where native popups that change while they are open are drawn stretched and at their previous place.
+- `CommandManagerPopup` shows the command palette inside of the window for the same reason.
+
+### Markdown (`controls:MarkdownViewer`)
+
+The look is defined in `OneWare.Core/Styles/MarkdownViewer.axaml`.
+
+| Class | Use |
+|---|---|
+| (none) | Compact: chat messages, message boxes, help texts |
+| `article` | Whole documents (preview, changelog, package pages): larger text, lines below headings, limited line length. Brings its own margin |
+| `ToolTip` | Tips in the editor, follow the editor font size. Together with `Signature` in the editor font |
 
 ### Flyouts
 

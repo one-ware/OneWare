@@ -60,7 +60,7 @@ public class ChatModule : OneWareModuleBase
             "path, e.g. [plot.png](/home/user/project/out/plot.png). Append :<line> to jump to a line. Write spaces " +
             "in paths as %20.");
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("AI Chat")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("AI Chat")
         {
             Header = "AI Chat",
             Command = new RelayCommand(() => dockService.Show(serviceProvider.Resolve<IChatManagerService>(), DockShowLocation.RightPinned)),

@@ -82,7 +82,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
         serviceProvider.Resolve<IPackageService>().RegisterPackage(OssCadSuiteHelper.OssCadPackage);
         serviceProvider.Resolve<IFileIconService>().RegisterFileIcon("FileIcon.Tune", ".pcf");
 
-        serviceProvider.Resolve<IWindowService>().RegisterUiExtension("CompileWindow_TopRightExtension",
+        serviceProvider.Resolve<IWindowService>().RegisterUiExtension(FpgaUiExtensionPoints.PinPlannerWindowTopRight,
             new OneWareUiExtension(x =>
             {
                 if (x is not UniversalFpgaProjectPinPlannerViewModel cm) return null;
@@ -94,7 +94,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
                 };
             }));
 
-        serviceProvider.Resolve<IWindowService>().RegisterUiExtension("UniversalFpgaToolBar_CompileMenuExtension",
+        serviceProvider.Resolve<IWindowService>().RegisterUiExtension(FpgaUiExtensionPoints.CompileMenu,
             new OneWareUiExtension(x =>
             {
                 if (x is not UniversalFpgaProjectRoot { Toolchain: YosysToolchain.ToolChainId } root) return null;
@@ -142,7 +142,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
                             Icon = new Image()
                             {
                                 Source = Application.Current!.FindResource(
-                                    Application.Current!.RequestedThemeVariant,
+                                    Application.Current!.ActualThemeVariant,
                                     "Material.SettingsOutline") as IImage
                             },
                             Command = new AsyncRelayCommand(async () =>
@@ -181,7 +181,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
                             Icon = new Image()
                             {
                                 Source = Application.Current!.FindResource(
-                                    Application.Current!.RequestedThemeVariant,
+                                    Application.Current!.ActualThemeVariant,
                                     "BoxIcons.RegularOpenGui") as IImage
                             },
                         }
@@ -190,7 +190,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
             }));
 
         serviceProvider.Resolve<IWindowService>().RegisterUiExtension(
-            "UniversalFpgaToolBar_DownloaderConfigurationExtension", new OneWareUiExtension(x =>
+            FpgaUiExtensionPoints.DownloaderConfiguration, new OneWareUiExtension(x =>
             {
                 if (x is not UniversalFpgaProjectRoot cm) return null;
                 return new OpenFpgaLoaderWindowExtensionView
@@ -276,7 +276,7 @@ public class OssCadSuiteIntegrationModule : OneWareModuleBase
                 l.Add(new MenuItemModel("YosysNetList")
                 {
                     Header = "Generate Json Netlist",
-                    Command = new AsyncRelayCommand(() => yosysService.CreateNetListJsonAsync(verilog))
+                    Command = new AsyncRelayCommand(() => yosysService.CreateJsonNetListAsync(verilog))
                 });
             if (x is [IProjectFile { Extension: ".vcd" or ".ghw" or ".fst" or ".lxt" } wave] &&
                 IsOssPathValid(settingsService.GetSettingValue<string>(OssCadSuiteHelper.OssPathSetting)))

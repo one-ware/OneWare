@@ -16,6 +16,7 @@ namespace OneWare.ProjectExplorer.ViewModels;
 
 public abstract class ProjectViewModelBase : ExtendedTool
 {
+    private int _searchId;
     private string _searchString = "";
     private IEnumerable<MenuItemModel>? _treeViewContextMenu;
 
@@ -31,8 +32,17 @@ public abstract class ProjectViewModelBase : ExtendedTool
             }
         };
 
+        // Rows can also be expanded without the entry knowing, e.g. with the arrow keys
+        Source.RowExpanded += (_, e) => SetIsExpanded(e.Row.Model, true);
+        Source.RowCollapsed += (_, e) => SetIsExpanded(e.Row.Model, false);
+
         Source.RowSelection!.SingleSelect = false;
         SelectedItems = Source.RowSelection.SelectedItems!;
+    }
+
+    private static void SetIsExpanded(object? model, bool isExpanded)
+    {
+        if (model is IProjectExplorerNode node) node.IsExpanded = isExpanded;
     }
 
     public IEnumerable<MenuItemModel>? TreeViewContextMenu
@@ -129,46 +139,50 @@ public abstract class ProjectViewModelBase : ExtendedTool
         return indexPath;
     }
 
-    public void OnSearch()
+    public async Task OnSearchAsync()
     {
         ClearSelection();
-        if (string.IsNullOrWhiteSpace(SearchString)) return;
 
-        var searchText = SearchString.Trim();
+        var searchId = ++_searchId;
+        var searchText = SearchString?.Trim() ?? "";
         if (searchText.Length < 3) return;
 
-        var bestScore = -1;
-        IProjectRoot? bestProject = null;
-        string? bestRelativePath = null;
-        var comparison = StringComparison.OrdinalIgnoreCase;
-
-        foreach (var project in Projects)
+        try
         {
-            foreach (var relativePath in project.GetFiles())
-            {
-                if (!relativePath.Contains(searchText, comparison)) continue;
+            var projects = Projects.ToArray();
+            var match = await Task.Run(() => FindBestMatch(projects, searchText));
+            if (match is not { } result || searchId != _searchId) return;
 
-                var score = ScoreFileMatch(relativePath, searchText);
-                if (score <= 0) continue;
+            if (result.Project.GetFile(result.RelativePath) is not { } file) return;
 
-                if (score > bestScore ||
-                    (score == bestScore && bestRelativePath != null &&
-                     ExplorerNameComparer.Instance.Compare(relativePath, bestRelativePath) < 0))
-                {
-                    bestScore = score;
-                    bestProject = project;
-                    bestRelativePath = relativePath;
-                }
-            }
+            await ExpandToRootAsync(file);
+            if (searchId == _searchId) AddToSelection(file);
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>()?.Error(e.Message, e);
+        }
+    }
+
+    private static (IProjectRoot Project, string RelativePath)? FindBestMatch(IEnumerable<IProjectRoot> projects,
+        string searchText)
+    {
+        var bestScore = 0;
+        (IProjectRoot Project, string RelativePath)? best = null;
+
+        foreach (var project in projects)
+        foreach (var relativePath in project.GetFiles("*", true, project.ShowHiddenFiles))
+        {
+            var score = ScoreFileMatch(relativePath, searchText);
+            if (score <= 0 || score < bestScore) continue;
+            if (score == bestScore && best is { } current &&
+                ExplorerNameComparer.Instance.Compare(relativePath, current.RelativePath) >= 0) continue;
+
+            bestScore = score;
+            best = (project, relativePath);
         }
 
-        if (bestProject == null || bestRelativePath == null) return;
-
-        var file = bestProject.GetFile(bestRelativePath);
-        if (file == null) return;
-
-        ExpandToRoot(file);
-        AddToSelection(file);
+        return best;
     }
 
     private static int ScoreFileMatch(string relativePath, string searchText)
@@ -182,6 +196,16 @@ public abstract class ProjectViewModelBase : ExtendedTool
         else if (relativePath.Contains(searchText, comparison)) score += 1;
 
         return score;
+    }
+
+    // Waits until the folders are loaded, so the row index of the node is final
+    private static async Task ExpandToRootAsync(IProjectExplorerNode node)
+    {
+        if (node is IProjectRoot || node.Parent is not { } parent) return;
+
+        await ExpandToRootAsync(parent);
+        parent.IsExpanded = true;
+        if (parent is IProjectFolder folder) await folder.RefreshAsync();
     }
 
     public void ExpandToRoot(IProjectExplorerNode node)

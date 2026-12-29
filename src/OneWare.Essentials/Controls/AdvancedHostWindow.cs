@@ -20,9 +20,6 @@ public class AdvancedHostWindow : HostWindow
 
     public AdvancedHostWindow(IMainDockService mainDockService)
     {
-#if DEBUG
-        this.AttachDevTools();
-#endif
         _mainDockService = mainDockService;
 
         KeyDown += (s, args) =>
@@ -30,23 +27,26 @@ public class AdvancedHostWindow : HostWindow
             if (args.Key == Key.F11)
             {
                 if (WindowState == WindowState.FullScreen)
-                {
                     WindowState = _lastWindowState;
-                    Classes.Remove("FullScreen");
-                }
                 else
-                {
-                    _lastWindowState = WindowState;
                     WindowState = WindowState.FullScreen;
-                    Classes.Add("FullScreen");
-                }
             }
             else if (args.Key == Key.Escape && WindowState == WindowState.FullScreen)
             {
                 WindowState = _lastWindowState;
-                Classes.Remove("FullScreen");
             }
         };
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != WindowStateProperty) return;
+
+        // Also reached with the caption button, not only with F11
+        var isFullScreen = change.GetNewValue<WindowState>() == WindowState.FullScreen;
+        if (isFullScreen) _lastWindowState = change.GetOldValue<WindowState>();
+        Classes.Set("FullScreen", isFullScreen);
     }
 
     protected override Type StyleKeyOverride => typeof(HostWindow);
@@ -85,7 +85,7 @@ public class AdvancedHostWindow : HostWindow
         {
             _cancelClose = false;
             foreach (var file in unsavedFiles)
-                _mainDockService.OpenFiles.Remove(file.FullPath.ToPathKey());
+                _mainDockService.UnregisterOpenFile(file.FullPath);
 
             Dispatcher.UIThread.Post(Close);
         }

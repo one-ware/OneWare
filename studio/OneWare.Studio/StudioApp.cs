@@ -15,7 +15,6 @@ using OneWare.Studio.Styles;
 using OneWare.UniversalFpgaProjectSystem;
 using OneWare.UniversalFpgaProjectSystem.Services;
 using OneWare.Vcd.Viewer;
-using ReactiveUI;
 
 namespace OneWare.Studio;
 
@@ -56,6 +55,19 @@ public class StudioApp : App
                     HoverDescription =
                         "On some linux distros, the default file dialog is not available or will crash the app. Use this option to fix this issue. Restart required to apply this setting!"
                 });
+            SettingsService.RegisterSetting("General", "Appearance", "General_UseSystemTitleBar",
+                new CheckBoxSetting("Use System Title Bar (restart required)", false)
+                {
+                    Priority = 1,
+                    HoverDescription =
+                        "Shows the title bar and window border of the desktop environment instead of the one drawn by the application. Restart required."
+                });
+            SettingsService.RegisterSetting("Experimental", "Environment", "Experimental_UseWayland",
+                new CheckBoxSetting("Use Wayland (restart required)", false)
+                {
+                    HoverDescription =
+                        "Connects to the Wayland compositor directly instead of using XWayland. X11 is used if there is no Wayland session. Restart required."
+                });
             SettingsService.RegisterSetting("Experimental", "Environment", "Experimental_X11RenderingMode",
                 new ComboBoxSetting("X11 Rendering Mode (restart required)", "Default (Glx, Software)", new object[]
                 {
@@ -88,7 +100,7 @@ public class StudioApp : App
     {
         Name = Paths.AppName;
         
-        var themeManager = new ThemeManager(SettingsService, Paths);
+        _ = new ThemeManager(SettingsService);
         base.Initialize();
         
         Styles.Add(new StudioStyles());

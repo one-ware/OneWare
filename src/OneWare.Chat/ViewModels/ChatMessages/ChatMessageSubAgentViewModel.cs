@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Runtime.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OneWare.Essentials.Controls;
@@ -117,7 +118,7 @@ public class ChatMessageSubAgentViewModel : ObservableObject, IChatMessage, IEst
 
         if (completed.Duration is { } duration && duration > TimeSpan.Zero)
             parts.Add(duration.TotalSeconds < 60
-                ? $"{duration.TotalSeconds:0.#}s"
+                ? string.Create(CultureInfo.InvariantCulture, $"{duration.TotalSeconds:0.#}s")
                 : $"{(int)duration.TotalMinutes}m {duration.Seconds}s");
 
         if (completed.TotalToolCalls is > 0)
@@ -131,7 +132,8 @@ public class ChatMessageSubAgentViewModel : ObservableObject, IChatMessage, IEst
 
     private static string FormatTokens(long tokens)
     {
-        return tokens >= 1000 ? $"{tokens / 1000d:0.#}k" : tokens.ToString();
+        return tokens >= 1000 ? string.Create(CultureInfo.InvariantCulture, $"{tokens / 1000d:0.#}k")
+            : tokens.ToString(CultureInfo.InvariantCulture);
     }
 
     public double EstimateHeight(double width)

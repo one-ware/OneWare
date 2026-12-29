@@ -24,7 +24,7 @@ public class DiffLineBackgroundRenderer : IBackgroundRenderer
         if (Application.Current == null) throw new NullReferenceException(nameof(Application.Current));
 
         var textureBrush =
-            Application.Current.FindResource(Application.Current.RequestedThemeVariant, "ThemeForegroundBrush") as
+            Application.Current.FindResource(Application.Current.ActualThemeVariant, "ThemeForegroundBrush") as
                 SolidColorBrush;
         if (textureBrush == null) throw new NullReferenceException("ThemeForegroundBrush not defined");
 

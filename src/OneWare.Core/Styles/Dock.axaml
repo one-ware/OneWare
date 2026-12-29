@@ -302,6 +302,19 @@
         <Setter Property="BorderThickness" Value="1 0 1 1" />
     </Style>
 
+    <!-- Without documents there is no tab row, so the card has an outline on all sides like a tool window -->
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ DocumentTabStrip#PART_TabStrip">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ Border.dock-card.document">
+        <Setter Property="Margin" Value="{DynamicResource ThemeBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource DockCardInnerCornerRadius}" />
+    </Style>
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ Border.dock-card-outline.document">
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusLarge}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderThickness}" />
+    </Style>
+
     <Style Selector="DocumentDockControl">
         <Setter Property="Template">
             <ControlTemplate x:DataType="controls1:IDocumentDock">
@@ -521,6 +534,23 @@
         </Setter>
     </Style>
     
+    <!-- Compact window layout: tool windows are opened from the ToolWindowBar instead of tabs, and headers and document
+         tabs are a bit higher. Only applies to the main window, floating windows keep their tabs. -->
+    <Style Selector="DockControl.compact ToolTabStrip">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockControl.compact ToolPinnedControl">
+        <Setter Property="MaxWidth" Value="0" />
+        <Setter Property="MaxHeight" Value="0" />
+    </Style>
+    <Style Selector="DockControl.compact ToolChromeControl /template/ Border#PART_Border, DockControl.compact Border.dock-card-header-outline">
+        <Setter Property="Height" Value="32" />
+    </Style>
+    <Style Selector="DockControl.compact DocumentTabStripItem">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="10 1 8 0" />
+    </Style>
+
     <Style Selector="PinnedDockControl > Grid > GridSplitter">
         <Setter Property="Width" Value="5" />
     </Style>

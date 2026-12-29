@@ -39,6 +39,35 @@ public sealed class GitOperationsTests : IDisposable
     }
 
     [Fact]
+    public void AmendReplacesTheLastCommitAndAddsOnlyStagedChanges()
+    {
+        CommitFile("first.txt", "first\n");
+        CommitFile("file.txt", "base\n");
+        var last = _repository.Head.Tip;
+        Write("file.txt", "staged\n");
+        Commands.Stage(_repository, "file.txt");
+        Write("other.txt", "untracked\n");
+        var committer = new Signature("Someone Else", "else@example.invalid", DateTimeOffset.Now);
+
+        var commit = GitOperations.AmendCommit(_repository, "better message", committer);
+
+        Assert.Equal("better message", commit.MessageShort);
+        Assert.Equal(last.Parents.Single().Sha, commit.Parents.Single().Sha);
+        Assert.Equal("staged\n", ((Blob)commit["file.txt"].Target).GetContentText());
+        Assert.Null(commit["other.txt"]);
+        Assert.Equal(last.Author.Name, commit.Author.Name);
+        Assert.Equal("Someone Else", commit.Committer.Name);
+    }
+
+    [Fact]
+    public void AmendNeedsACommitAndAMessage()
+    {
+        Assert.Throws<InvalidOperationException>(() => GitOperations.AmendCommit(_repository, "x", _signature));
+        CommitFile("file.txt", "base\n");
+        Assert.Throws<ArgumentException>(() => GitOperations.AmendCommit(_repository, " ", _signature));
+    }
+
+    [Fact]
     public void CommitAllIncludesChangesButHonorsGitignore()
     {
         Write(".gitignore", "ignored.txt\n");
@@ -254,6 +283,23 @@ public sealed class GitOperationsTests : IDisposable
         Assert.Equal("refs/remotes/upstream/feature/nested/name", published.TrackedBranch.CanonicalName);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PatchIsEmptyForFileThatIsNotOnTheBranch(bool staged)
+    {
+        CommitFile("base.txt", "base\n");
+        var mainBranch = _repository.Head.FriendlyName;
+        Commands.Checkout(_repository, _repository.CreateBranch("reports"));
+        CommitFile("reports/report.md", "report\n");
+        Commands.Checkout(_repository, mainBranch);
+
+        // An open comparison of the file is reloaded when the branch changes
+        using var patch = GitOperations.GetPatch(_repository, "reports/report.md", 3, staged);
+
+        Assert.Empty(patch);
+    }
+
     [Fact]
     public void FailedPublishDoesNotSetUpstream()
     {
@@ -327,7 +373,7 @@ public sealed class GitOperationsTests : IDisposable
     [InlineData(FileStatus.NewInIndex | FileStatus.DeletedFromWorkdir, "D")]
     [InlineData(FileStatus.RenamedInIndex | FileStatus.ModifiedInWorkdir, "R")]
     [InlineData(FileStatus.Conflicted | FileStatus.ModifiedInWorkdir, "U")]
-    [InlineData(FileStatus.NewInWorkdir, "+")]
+    [InlineData(FileStatus.NewInWorkdir, "A")]
     public void CombinedStatusFlagsHaveUsefulLabels(FileStatus status, string label)
     {
         var converter = new ChangeStatusCharConverter();
@@ -381,6 +427,61 @@ public sealed class GitOperationsTests : IDisposable
         Assert.Contains("-one", patch.Content);
         Assert.Contains("+two", patch.Content);
         Assert.DoesNotContain("new.txt", patch.Content);
+    }
+
+    [Fact]
+    public void FileOperationsDoNotTreatNamesAsPatterns()
+    {
+        CommitFile("data[1].txt", "base\n");
+        CommitFile("data1.txt", "base\n");
+        Write("data[1].txt", "changed\n");
+        Write("data1.txt", "changed\n");
+
+        GitOperations.StageFile(_repository, "data[1].txt");
+        Assert.Equal(FileStatus.ModifiedInIndex, _repository.RetrieveStatus("data[1].txt"));
+        Assert.Equal(FileStatus.ModifiedInWorkdir, _repository.RetrieveStatus("data1.txt"));
+
+        GitOperations.UnstageFile(_repository, "data[1].txt");
+        Assert.Equal(FileStatus.ModifiedInWorkdir, _repository.RetrieveStatus("data[1].txt"));
+
+        GitOperations.DiscardWorkingTreeFile(_repository, "data[1].txt");
+        Assert.Equal("base\n", File.ReadAllText(Path.Combine(_directory, "data[1].txt")));
+        Assert.Equal("changed\n", File.ReadAllText(Path.Combine(_directory, "data1.txt")));
+    }
+
+    [Fact]
+    public void DiscardWorksWhileOtherFilesHaveConflicts()
+    {
+        CommitFile("other.txt", "base\n");
+        CommitFile("file.txt", "base\n");
+        var main = _repository.Head;
+        Commands.Checkout(_repository, _repository.CreateBranch("feature"));
+        CommitFile("file.txt", "theirs\n");
+        Commands.Checkout(_repository, main);
+        CommitFile("file.txt", "ours\n");
+        Assert.Equal(MergeStatus.Conflicts, _repository.Merge("feature", _signature).Status);
+        Write("other.txt", "changed\n");
+
+        GitOperations.DiscardWorkingTreeFile(_repository, "other.txt");
+
+        Assert.Equal("base\n", File.ReadAllText(Path.Combine(_directory, "other.txt")));
+        Assert.Throws<InvalidOperationException>(() => GitOperations.DiscardWorkingTreeFile(_repository, "file.txt"));
+    }
+
+    [Fact]
+    public void StageAllSkipsNestedRepositories()
+    {
+        CommitFile("deleted.txt", "base\n");
+        File.Delete(Path.Combine(_directory, "deleted.txt"));
+        Write("folder/new.txt", "new\n");
+        Repository.Init(Path.Combine(_directory, "nested"));
+        Write("nested/inner.txt", "inner\n");
+
+        GitOperations.StageAll(_repository);
+
+        Assert.NotNull(_repository.Index["folder/new.txt"]);
+        Assert.Null(_repository.Index["deleted.txt"]);
+        Assert.DoesNotContain(_repository.Index, x => x.Path.StartsWith("nested"));
     }
 
     private Commit CommitFile(string path, string content)

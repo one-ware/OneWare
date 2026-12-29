@@ -5,11 +5,12 @@ and how UniversalFpgaProject support is wired so you can extend it safely.
 
 ## Quick start
 
-1) Create a class library that references `OneWare.Essentials`.
+1) Create a plugin with `dotnet new oneware.extension -o MyCompany.MyPlugin` (install the templates once with
+   `dotnet new install OneWare.Templates`), or a class library that uses [`OneWare.Plugin.Sdk`](#oneware-plugin-sdk).
 2) Implement a GUI module by deriving from `OneWare.Essentials.Services.OneWareModuleBase`.
 3) Optionally implement a CLI module by deriving from `OneWare.Essentials.Services.OneWareCliModuleBase`.
-4) Add a `compatibility.txt` file next to your plugin assemblies.
-5) Package the plugin as a folder (assemblies + `compatibility.txt`) and install it via the plugin manager.
+4) Start OneWare Studio with your plugin: `dotnet run --project src/MyCompany.MyPlugin`.
+5) Create the release files with `dotnet build -c Release -t:PackPlugin` and publish them for the package manager.
 
 Minimal module example:
 
@@ -66,23 +67,114 @@ public sealed class MyPluginCliModule : OneWareCliModuleBase
 }
 ```
 
-Minimal `compatibility.txt` (one dependency per line):
+### OneWare Plugin SDK
 
+`OneWare.Plugin.Sdk` is an MSBuild SDK for plugin repositories. It sets the project defaults (`net11.0`, nullable,
+compiled bindings), references OneWare and the packages it ships, writes the manifest, starts Studio with the plugin and
+creates the release files. It is imported once per repository in `Directory.Build.props` and `Directory.Build.targets`
+(see [its README](../src/OneWare.Plugin.Sdk/README.md) for both files). `global.json` pins the version, which is
+also the OneWare version the plugin is built against:
+
+```json
+{ "msbuild-sdks": { "OneWare.Plugin.Sdk": "2027.1.0" } }
 ```
-OneWare.Essentials : 1.0.0
+
+A plugin project only contains what is specific to it:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Version>1.0.0</Version>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+    </PropertyGroup>
+    <ItemGroup>
+        <OneWareReference Include="OneWare.UniversalFpgaProjectSystem"/>
+    </ItemGroup>
+</Project>
 ```
 
-### Auto-generate compatibility.txt from your csproj
+| Item | Use for |
+|---|---|
+| `OneWareReference` | OneWare assemblies. `OneWare.Essentials` is added to plugins automatically |
+| `HostPackageReference` | Third-party packages OneWare Studio ships (Avalonia, SkiaSharp, Jint, ...), without a version. Only needed in projects without an `OneWareReference`, which brings them along |
+| `PackageReference` | Everything else. It is shipped with the plugin |
 
-You can generate `compatibility.txt` automatically during build by marking dependencies with
-`Private="false"` and writing them into the output directory:
+Files the host already has are never copied into the plugin, even when another package depends on them.
+
+**Changing OneWare and a plugin together (source mode).** Set `OneWareSourcePath` to an OneWare checkout in
+`OneWare.local.props`, which should be git-ignored:
+
+```xml
+<Project>
+    <PropertyGroup>
+        <OneWareSourcePath>$(MSBuildThisFileDirectory)../OneWare</OneWareSourcePath>
+    </PropertyGroup>
+</Project>
+```
+
+The references are now project references: a change in OneWare is available in the plugin with the next build, without
+publishing a NuGet package. CI and releases use the published packages because the file is not committed.
+
+**Running.** `dotnet run` (or F5 in an IDE that supports `dotnet run` projects) starts Studio with the plugin: in source
+mode from the checkout, otherwise the `OneWareStudio` on the `PATH` or in `OneWareStudioPath`. The plugin replaces an
+installed version with the same id for this session, the installed files are not touched. Arguments after `--` are
+passed to Studio, so CLI commands can be tested the same way: `dotnet run --project src/MyPlugin -- myplugin ping`.
+
+**Releasing.** `dotnet build -c Release -t:PackPlugin` writes `<id>_<version>_<target>.zip`, `oneware-plugin.json` and
+`compatibility.txt` to `bin/plugin/`. Add `-r <rid>` for a plugin with platform-specific files, otherwise the target is
+`all`. Upload `compatibility.txt` as well: OneWare Studio 1.x reads it and sees that it cannot use this version.
+To process the assemblies between build and packaging (for example with an obfuscator), build first and then run
+`dotnet msbuild -t:WritePluginReleaseFiles` with the same configuration and RID.
+
+| Property | Effect |
+|---|---|
+| `OneWarePluginId` | Package id of the plugin, default is the assembly name |
+| `OneWareSourcePath` | OneWare checkout for source mode |
+| `OneWareStudioPath` | Studio executable for `dotnet run` |
+| `OneWareRunArguments` | Additional Studio arguments for `dotnet run`, for example `--oneware-appdata-dir` for separate settings |
+| `OneWareRunModules` | Folders of more plugins to load with `dotnet run`, separated by `;` |
+| `HostPackagesPrivate` | `true` copies host packages to the output, for libraries that also run without Studio. Default for tests |
+| `PluginPackageDirectory`, `PluginContentDirectory`, `PluginTarget` | Output folder, folder to zip and target name of `PackPlugin` |
+| `AllowSourceRelease` | Allows `PackPlugin` in source mode for test builds |
+
+| Code | Meaning |
+|---|---|
+| `OWP001` | `OneWareSourcePath` is not an OneWare checkout |
+| `OWP002` | `HostPackageReference` to a package OneWare Studio does not ship, use `PackageReference` |
+| `OWP003` | `PackPlugin` in source mode. The result could need APIs no released Studio has |
+| `OWP004` | The folder to zip contains no `oneware-plugin.json` |
+| `OWP005` | A package needs a newer version of a host package than Studio ships, the plugin would fail to load |
+
+### Plugin manifest (oneware-plugin.json)
+
+Every plugin ships an `oneware-plugin.json` at its root. It lists the assemblies the plugin expects from
+OneWare Studio or from other plugins, with the versions it was built against:
+
+```json
+{
+  "manifestVersion": 1,
+  "id": "MyCompany.MyPlugin",
+  "dependencies": {
+    "OneWare.Essentials": "2027.1.0.0",
+    "OneWare.UniversalFpgaProjectSystem": "2027.1.0.0"
+  }
+}
+```
+
+`id` is the package id (`OneWarePluginId`). It is optional, and used to replace the installed plugin when a development
+build is loaded with `--modules`.
+
+The `OneWare.Essentials` package generates this file for every project with `EnableDynamicLoading=true`. All
+`PackageReference` and `ProjectReference` items marked `Private="false"` are written with their assembly version,
+and the file is copied to the build and publish output. Set `OneWareGeneratePluginManifest=false` to write it
+yourself. Without the plugin SDK, a project looks like this:
 
 ```msbuild
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <Version>1.0.0</Version>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <EnableDynamicLoading>true</EnableDynamicLoading>
@@ -95,31 +187,123 @@ You can generate `compatibility.txt` automatically during build by marking depen
     </ItemGroup>
     
     <ItemGroup>
-        <PackageReference Include="OneWare.Essentials" Version="1.0.0" Private="false" ExcludeAssets="runtime;Native" />
-        <PackageReference Include="OneWare.UniversalFpgaProjectSystem" Version="1.0.0" Private="false" ExcludeAssets="runtime;Native" />
+        <PackageReference Include="OneWare.Essentials" Version="2027.1.0" Private="false" ExcludeAssets="runtime;Native" />
+        <PackageReference Include="OneWare.UniversalFpgaProjectSystem" Version="2027.1.0" Private="false" ExcludeAssets="runtime;Native" />
     </ItemGroup>
-
-    <Target Name="GenerateCompatibilityFile" AfterTargets="Build">
-        <ItemGroup>
-            <FilteredDependencies Include="@(PackageReference)" Condition="'%(Private)' == 'false'" />
-        </ItemGroup>
-
-        <WriteLinesToFile
-                File="$(OutDir)compatibility.txt"
-                Lines="@(FilteredDependencies->'%(Identity) : %(Version)')"
-                Overwrite="true" />
-    </Target>
     
 </Project>
 ```
+
+Publish the manifest next to the plugin zip of each release (`{SourceUrl}/{version}/oneware-plugin.json`, or set
+`manifestUrl` on the package version), so the package manager can check compatibility before downloading.
+
+### Compatibility rules
+
+`OneWare.Essentials.PackageManager.Compatibility.PluginCompatibilityChecker` checks the manifest before a plugin
+is loaded or installed:
+
+- **OneWare assemblies** (`OneWare.*`) and **assemblies of other plugins** need the same major version and an equal
+  or newer version. With calendar versioning the major version is the year: a plugin built for `2027.1.0` runs on
+  every `2027.x` release, but not on `2028.1`. A plugin built for `2027.3.0` needs at least `2027.3.0`.
+  Breaking API changes in OneWare only happen in the first release of a year.
+- **Third-party assemblies** (Avalonia, Jint, ONNX Runtime, ...) only need to be present. Their version is not checked.
+- A plugin without a valid `oneware-plugin.json` (for example one with the old `compatibility.txt`) is not loaded.
+
+Version numbers only say what *should* work. When the plugin files are on disk, `PluginReferenceVerifier` also looks up
+every type, method and field the plugin uses in the assemblies OneWare provides. It only reads metadata and never runs
+plugin code:
+
+- **Missing API used by the plugin's own assemblies** (those that reference `OneWare.*`): the plugin is not loaded.
+  Without this check it would fail later with a `MissingMethodException` or `TypeLoadException`.
+- **Missing API used by a third-party library shipped with the plugin**: reported as a warning only, because the code
+  path may never run.
+
+The result is a `CompatibilityReport` (`IPlugin.CompatibilityReport`, null until the plugin was checked). It has typed
+`Issues`, a one-line `Summary` and a Markdown version that lists the missing APIs.
+
+The check does not detect a member that was *added* to an OneWare interface your plugin implements. Rebuild against the
+newest `OneWare.Essentials` to find those.
+
+### Migrating from compatibility.txt (OneWare Studio 2027.1)
+
+1. Switch the repository to [`OneWare.Plugin.Sdk`](#oneware-plugin-sdk), or target `net11.0` and reference
+   `OneWare.Essentials` `2027.1.0` or newer.
+2. Remove the custom `GenerateCompatibilityFile` target and any `compatibility.txt` from the project.
+3. Publish `oneware-plugin.json` as release asset, and rename `compatibilityUrl` in package manifests to `manifestUrl`.
+4. Set `"minStudioVersion": "2027.1.0"` on the new version in the package manifest. Also keep publishing the
+   `compatibility.txt` that `PackPlugin` writes: OneWare Studio versions before 1.0.31 ignore `minStudioVersion` and
+   treat a missing file as compatible.
+
+### Migrating plugins to OneWare Studio 2027.1
+
+2027.1 is a breaking release. Plugins built for 1.x are not loaded and have to be rebuilt:
+
+- **.NET 11**: target `net11.0`.
+- **Manifest**: replace `compatibility.txt` with `oneware-plugin.json` (see above).
+- **Avalonia 12**: OneWare uses Avalonia 12, Dock 12 and the OneWare forks `OneWare.AvaloniaEdit` and
+  `OneWare.Markdown.Avalonia.*`. Follow the
+  [Avalonia 12 breaking changes](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes). The changes plugins
+  hit most often:
+  - `Watermark` on `TextBox` / `NumericUpDown` is now `PlaceholderText`.
+  - `GotFocus` / `LostFocus` handlers take `FocusChangedEventArgs`.
+  - Clipboard access is async and the extension methods (`SetTextAsync`, `TryGetTextAsync`) live in
+    `Avalonia.Input.Platform`.
+  - `Window.SystemDecorations` is now `WindowDecorations`. Custom window templates no longer have `TitleBar`,
+    `CaptionButtons` or `ChromeOverlayLayer` parts.
+  - `DragDrop.DoDragDropAsync` needs the `PointerPressedEventArgs` that started the drag.
+- **ReactiveUI removed**: OneWare no longer references ReactiveUI or ReactiveUI.Avalonia. `System.Reactive` and
+  DynamicData are still available:
+  - `AvaloniaScheduler.Instance` → `OneWare.Essentials.Helpers.UiScheduler.Instance`
+  - ReactiveUI's `DisposeWith` → `OneWare.Essentials.Extensions.DisposableExtensions.DisposeWith`
+  - `WhenAnyValue` → DynamicData's `WhenValueChanged` or `INotifyPropertyChanged`
+  - Use CommunityToolkit.Mvvm (`ObservableObject`, `RelayCommand`) instead of `ReactiveObject` / `ReactiveCommand`.
+- **Status bar**: the status bar has the background of the window instead of the accent color. Extensions for
+  `UiExtensionPoints.StatusBarRight` should use `PathIcon`s, white text and images are invisible in the light theme.
+- **OpenCvSharp5**: `OpenCvSharp4` is replaced by `OpenCvSharp5` 5.1 with the official runtimes. Update your
+  package references. Passing a `null` `Mat` as an optional `InputArray` (for example a mask) now throws, pass
+  `default` instead. The native functions of `features2d` and `calib3d` moved to `features` and `geometry`.
+- **SkiaSharp 4** (from 2.88). These changes are easy to miss because they only show at runtime:
+  - `SKFilterQuality` is gone. For the same result as before use `SKCubicResampler.Mitchell` for `High` when enlarging
+    and linear filtering on the nearest mipmap (`SKFilterMode.Linear`, `SKMipmapMode.Nearest`) when reducing the size.
+  - Text size and measuring moved from `SKPaint` to `SKFont`.
+  - Runtime shaders (SkSL): `sample(child, coord)` is now `child.eval(coord)`, and loops need constant bounds. Test that
+    `SKRuntimeEffect.CreateShader` returns no errors for each shader.
+- **`(decimal)` casts**: .NET 11 converts `double` to `decimal` exactly, so `(decimal)305.6` has digits like
+  `305.60000000000002...`. This is visible in `NumericUpDown`. Convert through the shortest text form instead:
+  `decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)`.
+- **Project folders**: `IProjectFolder.GetFolder` returns `null` when the folder does not exist.
+- **Text files**: use `OneWare.Essentials.Helpers.TextFile` to change files of the user. It keeps their encoding,
+  `File.ReadAllText` / `WriteAllText` do not.
+- **Removed obsolete APIs**:
+
+  | Removed | Replacement |
+  |---|---|
+  | `ISettingsService.RegisterTitled*` | `RegisterSetting` |
+  | `ComboBoxSetting` constructor taking `IEnumerable<object>` | constructor taking `object[]` |
+  | `AdvancedComboBoxOption.IsEnabledObservable` / `IsVisibleObservable` (had no effect) | modify the options collection of the setting |
+  | `ToolCommand.FromShellParams` | `IToolExecutionDispatcherService.CreateToolCommandBuilder` |
+  | `ITerminalManagerService.ExecuteInTerminalAsync` without `outputProgress` | overload with `outputProgress` |
+  | `IPackageService.RefreshAsync()` | `RefreshAsync(force: false)` |
+  | `StorageProviderHelper.SelectSaveFileAsync` short overload | overload with all parameters |
+  | `BreakPointMargin` | `BreakPointLineNumberMargin` |
+  | `CommandOnEnterBehavior` | `CommandOnKeyPressedBehavior` |
+  | `ConstraintFileHelper.Convert` | `ConvertPcfToCcf` |
+  | `YosysService.CreateNetListJsonAsync` | `CreateJsonNetListAsync` |
+  | `IMainDockService.OpenFiles` as a mutable `Dictionary` | read-only; use `RegisterOpenFile` / `UnregisterOpenFile` |
+  | `IPluginService.InstalledPlugins` as a mutable list | `IReadOnlyList<IPlugin>`; use `AddPlugin` / `RemovePlugin` |
+  | `IPlugin.CompatibilityReport` as `string` | `CompatibilityReport` object (`Summary`, `Issues`) |
+  | `ThemeManager(ISettingsService, IPaths)` | `ThemeManager(ISettingsService)` |
+  | Reading `Application.RequestedThemeVariant` | `IThemeService.ActualTheme` (the theme can now be "System") |
+  | Legacy cloud DTOs (`UserPlanDto`, `UserBalanceDto`, `CurrentBalance`, ...) | current cloud account API |
+
+- **Tests**: test projects that use `Avalonia.Headless.XUnit` need xUnit v3 (`xunit.v3`) and are executables.
 
 ## Plugin packaging and loading
 
 - Plugins are loaded through `IPluginService.AddPlugin(path)`, which copies the plugin folder into a
   session plugin directory, then loads all `*.dll` files in that folder.
-- A plugin must include a `compatibility.txt` file at its root. It lists assembly dependencies and
-  versions using `AssemblyName : Version` lines. The check is enforced by
-  `OneWare.Essentials.PackageManager.Compatibility.PluginCompatibilityChecker`.
+- A plugin must include an `oneware-plugin.json` file at its root (see [Plugin manifest](#plugin-manifest-oneware-pluginjson)).
+  The check is enforced by `OneWare.Essentials.PackageManager.Compatibility.PluginCompatibilityChecker`.
 - GUI modules are discovered by scanning assemblies for `IOneWareModule` implementations.
 - CLI modules are discovered by scanning assemblies for `IOneWareCliModule` implementations.
 - `IOneWareModule.RegisterServices` contributes services to the desktop app container before
@@ -147,16 +331,18 @@ A plugin can build on another plugin, for example a camera backend for an AI plu
    ```
 
 2. **Shared assemblies.** Reference the other plugin's contract assembly with `Private="false"` so it is not
-   shipped twice, and list it in `compatibility.txt` like the core assemblies:
+   shipped twice. The generated `oneware-plugin.json` lists it like the core assemblies:
 
-   ```
-   OneWare.Essentials : 1.0.45
-   OneWare.AI.Extensibility : 1.4.0
+   ```json
+   "dependencies": {
+     "OneWare.Essentials": "2027.1.0.0",
+     "OneWare.AI.Extensibility": "1.4.0.0"
+   }
    ```
 
 3. **Load order and version check.** At startup, `IPluginService.AddPlugins` loads a plugin after the plugin that
-   ships an assembly listed in its `compatibility.txt`. The compatibility check accepts assemblies of loaded
-   plugins with the same rule as core assemblies (same major and minor version, equal or newer build). When the
+   ships an assembly listed in its `oneware-plugin.json`. The compatibility check accepts assemblies of loaded
+   plugins with the same rule as core assemblies (same major version, equal or newer version). When the
    required plugin is missing, the plugin is not loaded and reported as incompatible.
 
 Also declare the other plugin's module ID in `IOneWareModule.Dependencies`, so your module is initialized after it.
@@ -223,9 +409,12 @@ integration points.
   including `Root`, `TopFolder`, `RelativePath`, and `FullPath`.
 - `IProjectFile` / `IProjectFolder` (src/OneWare.Essentials/Models/IProjectFile.cs,
   src/OneWare.Essentials/Models/IProjectFolder.cs): file or folder entry operations
-  like `AddFile`, `GetEntry`, `GetFiles`, and `GetDirectories`.
+  like `AddFile`, `GetEntry`, `GetFiles`, and `GetDirectories`. `GetFiles` skips hidden files (names starting with a
+  dot, or files hidden by the operating system) unless `includeHidden` is set. `RefreshAsync` updates a folder
+  after files changed on disk.
 - `IProjectRoot` (src/OneWare.Essentials/Models/IProjectRoot.cs): root folder for a project,
-  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic.
+  tracks `ProjectTypeId`, `ProjectPath`, and include/exclude logic. Override `IsDirectoryExcluded` to skip whole
+  folders without reading them. `ShowHiddenFiles` is the state of the button in the project explorer.
 - `IProjectRootWithFile` (src/OneWare.Essentials/Models/IProjectRootWithFile.cs): adds a project
   file path, `UniversalProjectProperties`, and modification tracking.
 - `IPackageState` (src/OneWare.Essentials/Models/IPackageState.cs): package status for the package
@@ -259,7 +448,7 @@ The following sections document the core services and their key functions.
 
 #### `IPluginService` (src/OneWare.Essentials/Services/IPluginService.cs)
 
-- `InstalledPlugins`: current plugin list.
+- `InstalledPlugins`: read-only list of the current plugins, including those that were not loaded.
 - `AddPlugin(string path)`: loads a plugin folder and registers any modules.
 - `RemovePlugin(IPlugin plugin)`: removes a plugin from the session.
 
@@ -270,9 +459,9 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 
 #### `IWindowService` (src/OneWare.Essentials/Services/IWindowService.cs)
 
-- `RegisterUiExtension(string key, OneWareUiExtension)`: add UI by key.
+- `RegisterUiExtension(string key, OneWareUiExtension)`: add UI by key. Use the constants in `UiExtensionPoints`.
 - `GetUiExtensions(string key)`: retrieve registered UI extensions.
-- `RegisterMenuItem(string key, params MenuItemModel[])`: inject menu items by path.
+- `RegisterMenuItem(string key, params MenuItemModel[])`: inject menu items by path. Use the constants in `MenuPaths`.
 - `GetMenuItems(string key)`: read menu entries for a path.
 - `Show(...)`, `ShowDialogAsync(...)`: open windows/dialogs.
 - `ShowMessageBoxAsync`, `ShowMessageAsync`, `ShowYesNoAsync`, `ShowYesNoCancelAsync`,
@@ -281,6 +470,11 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 - `ShowNotification(...)`, `ShowNotificationWithButton(...)`: toast notifications.
 - `ActivateMainWindow()`: bring the main window to foreground.
 
+#### `IThemeService` (src/OneWare.Essentials/Services/IThemeService.cs)
+
+- `ActualTheme`: the theme that is shown, always `Dark` or `Light`, even when the user selected "System".
+- `ActualThemeChanges`: emits the current theme on subscription and on every change (UI thread).
+
 #### `IMainDockService` (src/OneWare.Essentials/Services/IMainDockService.cs)
 
 - `RegisterDocumentView<T>(extensions)`: map file extensions to document view models.
@@ -288,6 +482,8 @@ Provides all app path locations: `AppDataDirectory`, `ProjectsDirectory`, `Packa
 - `RegisterLayoutExtension<T>(location)`: add dockable layout extensions.
 - `Show<T>()` / `Show(IDockable)`: display dockable views.
 - `OpenFileAsync(fullPath)` / `CloseFileAsync(fullPath)`: open/close documents.
+- `OpenFiles`: read-only view of the open documents by path key. `RegisterOpenFile(fullPath, document)` and
+  `UnregisterOpenFile(fullPath)` change it; most plugins only need `OpenFileAsync` / `CloseFileAsync`.
 - `LoadLayout(name, reset)` / `SaveLayout()`: manage layout persistence.
 - `SearchView(...)`: find a dockable in the layout.
 - `InitializeContent()`: initialize dock content when needed.
@@ -524,6 +720,9 @@ created through `SoftwareProjectFactory`, which the creator dialog uses too.
   session, model selection and events. The chat panel uses it whenever another chat of the service is still loaded
   (e.g. working in the background), so several conversations can run at the same time; it disposes the instance
   when the chat is unloaded. Services without it run one chat at a time.
+- `IChatServiceWithMentions`: what the user can mention in a prompt with `@`.
+- `IChatServiceWithCommands`: commands offered while the user types a prompt that starts with `/`. They are sent like
+  any other prompt, so the service recognizes and runs them in `SendAsync`.
 
 #### `IChatManagerService` (src/OneWare.Essentials/Services/IChatManagerService.cs)
 
@@ -577,8 +776,7 @@ Aggregates services from the app and plugins via `IServiceProvider` and `IServic
 Common extension patterns used across the built-in modules:
 
 - Add project explorer menu items using `IProjectExplorerService.RegisterConstructContextMenu`.
-- Add main menu items using `IWindowService.RegisterMenuItem` with a key path such as
-  `MainWindow_MainMenu/File/New`.
+- Add main menu items using `IWindowService.RegisterMenuItem` with a path from `MenuPaths`, such as `MenuPaths.FileNew`.
 - Show tools or documents using `IMainDockService.Show<T>()` and `IMainDockService.OpenFileAsync`.
 - Register settings for your module via `ISettingsService.RegisterSetting`.
 - Attach file icons with `IFileIconService.RegisterFileIcon`. Prefer the built-in `FileIcon.*` resources (see `docs/Styling.md`).
@@ -738,22 +936,31 @@ Implement these interfaces to extend the toolchain pipeline:
 
 ### UI extension hooks used by Universal FPGA tooling
 
-Use `IWindowService.RegisterUiExtension` to add UI to these extension points:
+Use `IWindowService.RegisterUiExtension` with the constants of `UiExtensionPoints` (`OneWare.Essentials.Services`) and
+`FpgaUiExtensionPoints` (`OneWare.UniversalFpgaProjectSystem.Services`):
 
-- `MainWindow_RoundToolBarExtension`: main toolbar row.
-- `UniversalFpgaToolBar_CompileMenuExtension`: compile button menu.
-- `UniversalFpgaToolBar_PinPlannerMenuExtension`: pin planner menu.
-- `UniversalFpgaToolBar_DownloaderConfigurationExtension`: download configuration area.
-- `CompileWindow_TopRightExtension`: pin planner window (top right region).
-- `WelcomeScreen_Header`: welcome screen, below the app logo and version. Meant for short, subtle hints
+- `UiExtensionPoints.MainToolBar`, `MainToolBarLeft`, `MainToolBarRight`: main toolbar, shown in both window layouts.
+- `UiExtensionPoints.ProjectSelector`: project selection at the start of the toolbar, shown in both window layouts.
+- `UiExtensionPoints.CompactToolBar`: next to the project selection, only shown in the compact window layout (used for
+  the branch).
+- `UiExtensionPoints.StatusBarRight`: right side of the status bar.
+- `FpgaUiExtensionPoints.CompileMenu`: compile button menu.
+- `FpgaUiExtensionPoints.PinPlannerMenu`: pin planner menu.
+- `FpgaUiExtensionPoints.DownloaderConfiguration`: download configuration area.
+- `FpgaUiExtensionPoints.PinPlannerWindowTopRight`: pin planner window (top right region).
+- `UiExtensionPoints.EditorBottom`: below the text editor.
+- `UiExtensionPoints.WelcomeHeader`: welcome screen, below the app logo and version. Meant for short, subtle hints
   (one `caption` line with `link` buttons); hide the control when it no longer applies, so it leaves no gap.
-- `EditView_Top`: top editor panel (used for test bench toolbar). Use the `Border.editor-bar` /
+- `UiExtensionPoints.EditorTop`: top editor panel (used for test bench toolbar). Use the `Border.editor-bar` /
   `WrapPanel.editor-bar-items` style classes so the bar matches the others and wraps on small screens
   (see `docs/Styling.md`, "Editor bar").
 
 ## Suggested validation and troubleshooting
 
-- Ensure `compatibility.txt` matches the core dependency versions.
+- Ensure `oneware-plugin.json` matches the core dependency versions (same major version, not newer than the
+  running OneWare Studio).
+- To test a local build without installing it, start Studio with `--modules <folder>` (several folders are separated by
+  `;`). `dotnet run` in a repository with `OneWare.Plugin.Sdk` does this for you.
 - Verify your module class is public and implements `IOneWareModule` and/or `IOneWareCliModule`.
 - If CLI commands do not appear under `oneware --help`, verify the assembly is copied with the
   plugin and the command name does not collide with an existing top-level command or alias.

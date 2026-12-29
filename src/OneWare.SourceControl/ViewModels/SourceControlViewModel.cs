@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using Avalonia.Input.Platform;
 using System.Reactive.Disposables;
 using Avalonia;
 using Avalonia.Controls;
@@ -78,10 +79,15 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         PullAsyncCommand = new AsyncRelayCommand(PullAsync, CanUseRepository);
         PushAsyncCommand = new AsyncRelayCommand(PushAsync, CanUseRepository);
         FetchAsyncCommand = new AsyncRelayCommand(FetchAsync, CanUseRepository);
-        CommitAsyncCommand = new AsyncRelayCommand<bool>(CommitAsync, staged => CanUseRepository() &&
+        CommitAsyncCommand = new AsyncRelayCommand<bool>(CommitAsync, staged => CanUseRepository() && !IsAmend &&
             !string.IsNullOrWhiteSpace(CommitMessage) && ActiveRepository!.MergeChanges.Count == 0 &&
             (ActiveRepository.StagedChanges.Count > 0 || (!staged && ActiveRepository.Changes.Count > 0) ||
              ActiveRepository.Repository.Info.CurrentOperation == CurrentOperation.Merge));
+        CommitChangesAsyncCommand = new AsyncRelayCommand(() => CommitChangesAsync(false), CanCommitChanges);
+        CommitAndPushAsyncCommand = new AsyncRelayCommand(() => CommitChangesAsync(true),
+            () => CanCommitChanges() && !(IsAmend && IsLastCommitPushed));
+        CreateBranchFromCommitAsyncCommand =
+            new AsyncRelayCommand<GitGraphRow>(CreateBranchFromCommitAsync, _ => CanUseRepository());
         DiscardAllAsyncCommand = new AsyncRelayCommand<ResetMode>(DiscardAllAsync, _ => CanUseRepository());
         StageAllCommand = new RelayCommand(StageAll, CanUseRepository);
         UnStageAllCommand = new RelayCommand(UnStageAll, CanUseRepository);
@@ -119,12 +125,17 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
         applicationCommandService.RegisterCommand(new CommandApplicationCommand("GIT Pull", PullAsyncCommand)
         {
-            Icon = new IconModel("Entypo+.ArrowLongDownWhite")
+            Icon = new IconModel("Entypo+.ArrowLongDown")
+        });
+
+        applicationCommandService.RegisterCommand(new CommandApplicationCommand("Update Project", PullAsyncCommand)
+        {
+            Icon = new IconModel("Entypo+.ArrowLongDown")
         });
 
         applicationCommandService.RegisterCommand(new CommandApplicationCommand("GIT Push", PushAsyncCommand)
         {
-            Icon = new IconModel("Entypo+.ArrowLongUpWhite")
+            Icon = new IconModel("Entypo+.ArrowLongUp")
         });
 
         applicationCommandService.RegisterCommand(
@@ -144,6 +155,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         set
         {
             if (!SetProperty(ref _activeRepository, value)) return;
+            IsAmend = false;
             NotifyCommands();
             UpdateWatcher();
         }
@@ -154,9 +166,49 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         get => _commitMessage;
         set
         {
-            if (SetProperty(ref _commitMessage, value)) CommitAsyncCommand.NotifyCanExecuteChanged();
+            if (!SetProperty(ref _commitMessage, value)) return;
+            CommitAsyncCommand.NotifyCanExecuteChanged();
+            CommitChangesAsyncCommand.NotifyCanExecuteChanged();
+            CommitAndPushAsyncCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanCommit));
         }
     }
+
+    /// <summary>
+    ///     The next commit replaces the last one. Its message is filled in, unless there already is a new one.
+    /// </summary>
+    public bool IsAmend
+    {
+        get;
+        set
+        {
+            if (value && !CanAmend) value = false;
+            if (!SetProperty(ref field, value))
+            {
+                // The check box has already changed itself
+                OnPropertyChanged();
+                return;
+            }
+
+            if (value && string.IsNullOrWhiteSpace(CommitMessage))
+                CommitMessage = _amendedMessage = ActiveRepository!.HeadBranch!.Tip.Message.TrimEnd();
+            else if (!value && _amendedMessage != null && CommitMessage == _amendedMessage)
+                CommitMessage = "";
+            if (!value) _amendedMessage = null;
+            NotifyCommands();
+        }
+    }
+
+    private string? _amendedMessage;
+
+    public bool CanAmend => ActiveRepository is { HeadBranch.Tip: not null } model &&
+                            model.Repository.Info.CurrentOperation == CurrentOperation.None;
+
+    private bool IsLastCommitPushed => ActiveRepository is { HasUpstream: true, PushCommits: 0 };
+
+    /// <summary>What the commit button does with the current changes.</summary>
+    public string CommitLabel => IsAmend ? "Amend Commit" :
+        ActiveRepository is { StagedChanges.Count: > 0 } ? "Commit Staged" : "Commit All";
 
     public bool IsLoading
     {
@@ -175,6 +227,9 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     public AsyncRelayCommand PushAsyncCommand { get; }
     public AsyncRelayCommand FetchAsyncCommand { get; }
     public AsyncRelayCommand<bool> CommitAsyncCommand { get; }
+    public AsyncRelayCommand CommitChangesAsyncCommand { get; }
+    public AsyncRelayCommand CommitAndPushAsyncCommand { get; }
+    public AsyncRelayCommand<GitGraphRow> CreateBranchFromCommitAsyncCommand { get; }
     public AsyncRelayCommand<ResetMode> DiscardAllAsyncCommand { get; }
     public RelayCommand StageAllCommand { get; }
     public RelayCommand UnStageAllCommand { get; }
@@ -271,6 +326,12 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         PushAsyncCommand.NotifyCanExecuteChanged();
         FetchAsyncCommand.NotifyCanExecuteChanged();
         CommitAsyncCommand.NotifyCanExecuteChanged();
+        CommitChangesAsyncCommand.NotifyCanExecuteChanged();
+        CommitAndPushAsyncCommand.NotifyCanExecuteChanged();
+        CreateBranchFromCommitAsyncCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CommitLabel));
+        OnPropertyChanged(nameof(CanAmend));
+        OnPropertyChanged(nameof(CanCommit));
         DiscardAllAsyncCommand.NotifyCanExecuteChanged();
         StageAllCommand.NotifyCanExecuteChanged();
         UnStageAllCommand.NotifyCanExecuteChanged();
@@ -591,6 +652,19 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         });
     }
 
+    private Task CreateBranchFromCommitAsync(GitGraphRow? row)
+    {
+        return RunRepositoryOperationAsync(async repository =>
+        {
+            if (row == null || repository.Lookup<Commit>(row.Commit.Sha) is not { } commit) return;
+            var name = await _windowService.ShowInputAsync("Create Branch",
+                $"Please enter a name for the new branch at {row.Commit.ShortSha}", MessageBoxIcon.Info, null,
+                _mainDockService.GetWindowOwner(this));
+            if (string.IsNullOrWhiteSpace(name)) return;
+            await Task.Run(() => Commands.Checkout(repository, repository.CreateBranch(name.Trim(), commit)));
+        });
+    }
+
     private Task DeleteBranchDialogAsync()
     {
         return RunRepositoryOperationAsync(async repository =>
@@ -650,7 +724,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         if (remoteName == null) return false;
 
         var head = await Task.Run(() => GitOperations.PublishBranch(repository, remoteName, CreatePushOptions()));
-        _windowService.ShowNotification("Git Info", $"Branch {head.FriendlyName} published successfully!", NotificationType.Success);
+        _windowService.ShowNotification("Git", $"Branch {head.FriendlyName} published successfully!", NotificationType.Success);
         return true;
     }
 
@@ -687,19 +761,47 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
     #region Commit & Sync
 
-    private Task CommitAsync(bool staged)
+    private Task CommitAsync(bool staged) =>
+        RunRepositoryOperationAsync(async repository => { await CommitCoreAsync(repository, staged, false); });
+
+    /// <summary>Whether the commit button can be used, for its menu.</summary>
+    public bool CanCommit => CanCommitChanges();
+
+    private bool CanCommitChanges() => IsAmend
+        ? CanUseRepository() && !string.IsNullOrWhiteSpace(CommitMessage) && ActiveRepository!.MergeChanges.Count == 0
+        : CommitAsyncCommand.CanExecute(false);
+
+    /// <summary>Commits what <see cref="CommitLabel" /> says: the staged changes, or everything if nothing is staged.</summary>
+    private Task CommitChangesAsync(bool push)
     {
-        var message = CommitMessage;
+        var amend = IsAmend;
         return RunRepositoryOperationAsync(async repository =>
         {
-            if (string.IsNullOrWhiteSpace(message)) return;
-            var author = await GetSignatureAsync(repository);
-            if (author == null) return;
-            var commit = await Task.Run(() => GitOperations.Commit(repository, message, author, staged));
-            _logger.Log($"Commit {commit.Message}", true,
-                Application.Current?.FindResource("SuccessBrush") as IBrush ?? Brushes.Transparent);
-            if (CommitMessage == message) CommitMessage = "";
+            if (amend && IsLastCommitPushed && await _windowService.ShowYesNoAsync("Amend Commit",
+                    "The last commit is already on the remote. Changing it rewrites the history that others may have, and " +
+                    "the branch can no longer be pushed normally. Do you want to change it anyway?",
+                    MessageBoxIcon.Warning, _mainDockService.GetWindowOwner(this)) != MessageBoxStatus.Yes) return;
+
+            // Amending only a message must not add files, so unstaged changes are never included
+            var staged = amend || ActiveRepository!.StagedChanges.Count > 0;
+            if (await CommitCoreAsync(repository, staged, amend) && push) await PushCoreAsync(repository);
         });
+    }
+
+    private async Task<bool> CommitCoreAsync(Repository repository, bool staged, bool amend)
+    {
+        var message = CommitMessage;
+        if (string.IsNullOrWhiteSpace(message)) return false;
+        var author = await GetSignatureAsync(repository);
+        if (author == null) return false;
+        var commit = await Task.Run(() => amend
+            ? GitOperations.AmendCommit(repository, message, author)
+            : GitOperations.Commit(repository, message, author, staged));
+        _logger.Log($"Commit {commit.Message}", true,
+            Application.Current?.FindResource("SuccessBrush") as IBrush ?? Brushes.Transparent);
+        if (CommitMessage == message) CommitMessage = "";
+        IsAmend = false;
+        return true;
     }
 
     public Task SyncAsync()
@@ -722,7 +824,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (repository.Index.Conflicts.Any() || repository.Info.CurrentOperation != CurrentOperation.None)
         {
-            _windowService.ShowNotification("Git Warning", "Finish the current merge or resolve conflicts before pulling or merging.", NotificationType.Warning);
+            _windowService.ShowNotification("Git", "Finish the current merge or resolve conflicts before pulling or merging.", NotificationType.Warning);
             return false;
         }
         return true;
@@ -732,7 +834,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (repository.Info.IsHeadDetached || repository.Head.Tip == null)
         {
-            _windowService.ShowNotification("Git Warning", "Check out a branch with at least one commit before pushing.", NotificationType.Warning);
+            _windowService.ShowNotification("Git", "Check out a branch with at least one commit before pushing.", NotificationType.Warning);
             return false;
         }
         return true;
@@ -745,7 +847,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         if (!CanIntegrate(repository)) return null;
         if (!repository.Head.IsTracking)
         {
-            _windowService.ShowNotification("Git Info", "This branch has no upstream. Publish it with Push, or check out a remote branch.");
+            _windowService.ShowNotification("Git", "This branch has no upstream. Publish it with Push, or check out a remote branch.");
             return null;
         }
         var signature = await GetSignatureAsync(repository);
@@ -759,6 +861,14 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             PublishMergeResult(result);
             return result;
         }
+        catch (CheckoutConflictException)
+        {
+            // Nothing was changed. The commits are fetched, so the next attempt only has to merge them.
+            _windowService.ShowNotification("Git",
+                "The incoming commits change files you have edited. Commit or discard your changes, then update again.",
+                NotificationType.Warning);
+            return null;
+        }
         finally
         {
             _applicationStateService.RemoveState(state);
@@ -770,17 +880,22 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         switch (result.Status)
         {
             case MergeStatus.Conflicts:
-                _windowService.ShowNotification("Git Warning",
+                _windowService.ShowNotification("Git",
                     "There are merge conflicts. Resolve them before committing.", NotificationType.Warning);
                 _mainDockService.Show(this);
                 break;
 
             case MergeStatus.UpToDate:
-                _windowService.ShowNotification("Git Info", "Repository up to date");
+                _windowService.ShowNotification("Git", "Repository up to date");
                 break;
 
             case MergeStatus.FastForward:
-                _windowService.ShowNotification("Git Info", "Pulled changes fast forward",
+                _windowService.ShowNotification("Git", "Pulled changes fast forward",
+                    NotificationType.Success);
+                break;
+
+            case MergeStatus.NonFastForward:
+                _windowService.ShowNotification("Git", "Merged the incoming changes",
                     NotificationType.Success);
                 break;
         }
@@ -800,8 +915,8 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         var state = _applicationStateService.AddState("Pushing to " + repository.Head.RemoteName, AppState.Loading);
         try
         {
-            await Task.Run(() => repository.Network.Push(repository.Head, CreatePushOptions()));
-            _windowService.ShowNotification("Git Info", $"Pushed successfully to {repository.Head.FriendlyName}",
+            await Task.Run(() => GitOperations.PushHead(repository, CreatePushOptions()));
+            _windowService.ShowNotification("Git", $"Pushed successfully to {repository.Head.FriendlyName}",
                 NotificationType.Success);
         }
         finally
@@ -844,8 +959,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
     private PushOptions CreatePushOptions() => new()
     {
-        CredentialsProvider = (url, username, types) => GetCredentialsAsync(url, username, types).GetAwaiter().GetResult(),
-        OnPushStatusError = error => throw new InvalidOperationException($"Push rejected for {error.Reference}: {error.Message}")
+        CredentialsProvider = (url, username, types) => GetCredentialsAsync(url, username, types).GetAwaiter().GetResult()
     };
 
     #endregion
@@ -855,7 +969,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     private void StageAll()
     {
         if (!CanUseRepository()) return;
-        _ = RunRepositoryOperationAsync(repository => Task.Run(() => Commands.Stage(repository, "*")));
+        _ = RunRepositoryOperationAsync(repository => Task.Run(() => GitOperations.StageAll(repository)));
     }
 
     private void UnStageAll()
@@ -868,14 +982,14 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     {
         if (!CanUseRepository() || string.IsNullOrWhiteSpace(path)) return;
         _ = RunRepositoryOperationAsync(repository => Task.Run(() =>
-            Commands.Stage(repository, GitOperations.GetRelativePath(repository, path))));
+            GitOperations.StageFile(repository, path)));
     }
 
     public void UnStage(string? path)
     {
         if (!CanUseRepository() || string.IsNullOrWhiteSpace(path)) return;
         _ = RunRepositoryOperationAsync(repository => Task.Run(() =>
-            Commands.Unstage(repository, GitOperations.GetRelativePath(repository, path))));
+            GitOperations.UnstageFile(repository, path)));
     }
 
     public Task DiscardAsync(string path)
@@ -905,7 +1019,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             {
                 if (repository.Head.Tip == null)
                 {
-                    _windowService.ShowNotification("Git Info", "There is no commit to reset to. Unstage or discard individual files instead.");
+                    _windowService.ShowNotification("Git", "There is no commit to reset to. Unstage or discard individual files instead.");
                     return;
                 }
                 if (await _windowService.ShowYesNoAsync("Discard All Changes",
@@ -936,7 +1050,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
             var relativePath = GitOperations.GetRelativePath(repository, path);
             if (repository.Head.Tip?[relativePath]?.Target is not Blob blob)
             {
-                _windowService.ShowNotification("Git Info", "This file does not exist in HEAD.");
+                _windowService.ShowNotification("Git", "This file does not exist in HEAD.");
                 return;
             }
             // A snapshot must never reuse (and overwrite) an open working-tree editor.
@@ -1102,7 +1216,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
             if (!found)
             {
-                _windowService.ShowNotification("Git Info", "This file does not exist in the selected commit.");
+                _windowService.ShowNotification("Git", "This file does not exist in the selected commit.");
                 return;
             }
 
@@ -1133,7 +1247,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
                 : Path.Combine(repository.Info.WorkingDirectory, path.Replace('/', Path.DirectorySeparatorChar));
 
             var openTab = _mainDockService.SearchView<CompareGitViewModel>()
-                .FirstOrDefault(x => x.FullPath == fullPath && x.IsStaged == staged);
+                .FirstOrDefault(x => x.CommitSha == null && x.FullPath == fullPath && x.IsStaged == staged);
             openTab ??= ContainerLocator.Container.Resolve<CompareGitViewModel>((typeof(string), fullPath));
 
             openTab.RepositoryPath = repositoryPath;

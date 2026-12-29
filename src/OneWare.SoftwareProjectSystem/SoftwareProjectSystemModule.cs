@@ -67,7 +67,7 @@ public class SoftwareProjectSystemModule : OneWareModuleBase
                 Icon = new IconModel("SoftwareProject")
             });
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/New",
+        windowService.RegisterMenuItem(MenuPaths.FileNew,
             new MenuItemModel("SoftwareProject")
             {
                 Header = "C/C++ Project",
@@ -75,7 +75,7 @@ public class SoftwareProjectSystemModule : OneWareModuleBase
                 Priority = 4,
                 Icon = new IconModel("SoftwareProject")
             });
-        windowService.RegisterMenuItem("MainWindow_MainMenu/File/Open",
+        windowService.RegisterMenuItem(MenuPaths.FileOpen,
             new MenuItemModel("SoftwareProject")
             {
                 Header = "C/C++ Project",

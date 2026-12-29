@@ -1,28 +1,10 @@
 using System.Reflection;
-using OneWare.Essentials.Helpers;
 using OneWare.Essentials.PackageManager.Compatibility;
 
 namespace OneWare.Core.Services;
 
 public static class PluginAssemblyLoader
 {
-    // Usually we can assume that all managed DLLs will be in the base dir of a plugin.
-    // Some libraries ship in runtimes/arch/lib/...
-    public static bool ShouldProbePluginAssembly(string pluginPath, string filePath)
-    {
-        var relativePath = Path.GetRelativePath(pluginPath, filePath);
-        var pathSegments = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (pathSegments.Length < 2 || !pathSegments[0].Equals("runtimes", StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        if (pathSegments.Length < 4)
-            return false;
-
-        return pathSegments[1].Equals(PlatformHelper.PlatformIdentifier, StringComparison.OrdinalIgnoreCase)
-               && pathSegments[2].Equals("lib", StringComparison.OrdinalIgnoreCase);
-    }
-
     public static bool TryGetManagedAssemblyName(string filePath, out AssemblyName assemblyName)
     {
         try
@@ -42,7 +24,7 @@ public static class PluginAssemblyLoader
     }
 
     /// <summary>
-    ///     Reads the assemblies a plugin requires (<c>compatibility.txt</c>) and the managed assemblies it ships.
+    ///     Reads the assemblies a plugin requires (<c>oneware-plugin.json</c>) and the managed assemblies it ships.
     /// </summary>
     public static PluginLoadInfo Describe(string pluginPath)
     {
@@ -51,13 +33,11 @@ public static class PluginAssemblyLoader
 
         try
         {
-            var compatibilityFile = Path.Combine(pluginPath, "compatibility.txt");
-            if (File.Exists(compatibilityFile))
-                required.AddRange(PluginCompatibilityChecker.ReadRequiredAssemblies(File.ReadAllText(compatibilityFile)));
+            if (PluginManifest.Load(pluginPath) is { } manifest)
+                required.AddRange(manifest.Dependencies.Keys);
 
-            foreach (var file in Directory.GetFiles(pluginPath, "*.dll", SearchOption.AllDirectories))
-                if (ShouldProbePluginAssembly(pluginPath, file) && TryGetManagedAssemblyName(file, out var name) &&
-                    name.Name != null)
+            foreach (var file in PluginAssemblyFiles.Enumerate(pluginPath))
+                if (TryGetManagedAssemblyName(file, out var name) && name.Name != null)
                     provided.Add(name.Name);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -66,6 +46,50 @@ public static class PluginAssemblyLoader
         }
 
         return new PluginLoadInfo(pluginPath, required, provided);
+    }
+
+    /// <summary>
+    ///     Id of a plugin that is not installed, for example a build output: the id of its manifest, or the folder name.
+    /// </summary>
+    public static string GetPluginId(string pluginPath)
+    {
+        return PluginManifest.Load(pluginPath)?.Id ?? GetFolderName(pluginPath);
+    }
+
+    /// <summary>
+    ///     Name of the plugin folder. Installed plugins are stored in a folder with their package id.
+    /// </summary>
+    public static string GetFolderName(string pluginPath)
+    {
+        return Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pluginPath)));
+    }
+
+    /// <summary>
+    ///     Splits the value of <c>--modules</c> / <c>ONEWARE_MODULES</c>, plugin folders separated by <c>;</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ParseModulePaths(string? value)
+    {
+        return value == null
+            ? []
+            : value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(Path.GetFullPath)
+                .ToList();
+    }
+
+    /// <summary>
+    ///     Selects the plugins to load. A plugin given with <c>--modules</c> replaces the installed plugin with the
+    ///     same id, so a plugin can be developed without uninstalling its released version.
+    /// </summary>
+    public static IReadOnlyList<string> SelectPlugins(IEnumerable<string> modulePaths, IEnumerable<string> installedPaths)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var modules = modulePaths.Where(path => ids.Add(GetPluginId(path))).ToList();
+
+        return
+        [
+            .. modules,
+            .. installedPaths.Where(path => !ids.Contains(GetFolderName(path)) && !ids.Contains(GetPluginId(path)))
+        ];
     }
 
     /// <summary>

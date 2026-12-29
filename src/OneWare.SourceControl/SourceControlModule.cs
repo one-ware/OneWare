@@ -71,7 +71,7 @@ public class SourceControlModule : OneWareModuleBase
         var dockService = serviceProvider.Resolve<IMainDockService>();
         dockService.RegisterLayoutExtension<SourceControlViewModel>(DockShowLocation.Left);
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows", new MenuItemModel("SourceControl")
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows, new MenuItemModel("SourceControl")
         {
             Header = "Source Control",
             Command = new RelayCommand(() => dockService.Show(serviceProvider.Resolve<SourceControlViewModel>(), DockShowLocation.Left)),
@@ -80,7 +80,13 @@ public class SourceControlModule : OneWareModuleBase
 
         if (serviceProvider.Resolve<SourceControlViewModel>() is not { } vm) return;
 
-        windowService.RegisterUiExtension("MainWindow_BottomRightExtension", new OneWareUiExtension(_ =>
+        windowService.RegisterUiExtension(UiExtensionPoints.CompactToolBar, new OneWareUiExtension(_ =>
+            new SourceControlBranchView
+            {
+                DataContext = vm
+            }));
+
+        windowService.RegisterUiExtension(UiExtensionPoints.StatusBarRight, new OneWareUiExtension(_ =>
             new SourceControlMainWindowBottomRightExtension
             {
                 DataContext = vm

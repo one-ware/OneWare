@@ -1,16 +1,22 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
-        <StudioVersion>1.0.48</StudioVersion>
+        <StudioVersion>2027.1.0</StudioVersion>
         <CoreVersion>$(StudioVersion)</CoreVersion>
         <UniversalFpgaProjectSystemVersion>$(StudioVersion)</UniversalFpgaProjectSystemVersion>
         <EssentialsVersion>$(StudioVersion)</EssentialsVersion>
         <Version>$(StudioVersion)</Version>
         <Authors>Hendrik Mennen</Authors>
+        <Company>ONE WARE GmbH</Company>
+        <Copyright>Copyright 2026 ONE WARE GmbH</Copyright>
         <Description>Next Generation IDE for Electronics Development</Description>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageIcon>package-icon.png</PackageIcon>
-        <PackageTags>oneware;oneware-studio</PackageTags>
+        <PackageTags>oneware;oneware-studio;ide;fpga;avalonia</PackageTags>
+        <PackageProjectUrl>https://one-ware.com/studio</PackageProjectUrl>
+        <PackageReleaseNotes>https://github.com/one-ware/OneWare/blob/main/docs/changelog.md</PackageReleaseNotes>
+        <RepositoryUrl>https://github.com/one-ware/OneWare</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
     </PropertyGroup>
 
     <ItemGroup>

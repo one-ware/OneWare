@@ -31,7 +31,9 @@ public class PackageDependencyTests : IDisposable
 
         var target = new PackageTarget { Target = "all", Url = "https://example.invalid/plugin.zip" };
         _serviceProvider.GetService(typeof(IPackageInstaller)).Returns(_installer);
-        _installer.GetExtractionPath(Arg.Any<Package>(), _paths).Returns(_directory);
+        _paths.PackagesDirectory.Returns(_directory);
+        _installer.GetExtractionPath(Arg.Any<Package>(), _paths)
+            .Returns(x => Path.Combine(_directory, x.Arg<Package>().Id!));
         _installer.SelectTarget(Arg.Any<Package>(), Arg.Any<PackageVersion>()).Returns(target);
         _installer.CheckCompatibilityAsync(Arg.Any<Package>(), Arg.Any<PackageVersion>(), Arg.Any<CancellationToken>())
             .Returns(new CompatibilityReport(true));
@@ -44,11 +46,11 @@ public class PackageDependencyTests : IDisposable
                 _installed.Add($"{context.Package.Id} {context.Version.Version}");
                 return new PackageInstallerResult(PackageStatus.Installed);
             });
-        _downloader.DownloadAndExtractAsync(Arg.Any<string>(), _directory, Arg.Any<bool>(),
+        _downloader.DownloadAndExtractAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(),
                 Arg.Any<IProgress<float>>(), Arg.Any<CancellationToken>())
-            .Returns(_ =>
+            .Returns(x =>
             {
-                Directory.CreateDirectory(_directory);
+                Directory.CreateDirectory(x.ArgAt<string>(1));
                 return true;
             });
 

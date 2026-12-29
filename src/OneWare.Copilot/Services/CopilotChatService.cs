@@ -49,7 +49,8 @@ public abstract partial class CopilotChatServiceBase(
     IMainDockService mainDockService,
     IPaths paths,
     IChatAgentService agentService)
-    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithPeerSessions
+    : ObservableObject, IChatServiceWithParallelSessions, IChatServiceWithMentions, IChatServiceWithCommands,
+        IChatServiceWithPeerSessions
 {
     private CopilotClient? _client;
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -2090,6 +2091,26 @@ public abstract partial class CopilotChatServiceBase(
     };
 
     /// <summary>Creates a new session, or resumes <see cref="_requestedSessionId"/> when one is requested.</summary>
+    /// <summary>Creates (or resumes) the session unless there is one already.</summary>
+    private async Task EnsureSessionAsync()
+    {
+        if (_session != null) return;
+
+        await _initGate.WaitAsync();
+        try
+        {
+            if (_session != null) return;
+
+            var sessionId = _requestedSessionId;
+            _requestedSessionId = null;
+            await InitializeSessionCoreAsync(sessionId);
+        }
+        finally
+        {
+            _initGate.Release();
+        }
+    }
+
     private async Task InitializeSessionAsync()
     {
         await _initGate.WaitAsync();
@@ -2420,25 +2441,19 @@ public abstract partial class CopilotChatServiceBase(
             return;
         }
 
-        if (_session == null)
-        {
-            await InitializeSessionAsync();
-        }
+        await EnsureSessionAsync();
 
-        if (_session == null) return;
+        if (_session is not { } session) return;
 
-        if (mode == ChatSendMode.Send &&
-            string.Equals(prompt.Trim(), "/remote", StringComparison.OrdinalIgnoreCase))
-        {
-            if (IsRemoteSession)
-                await DisableRemoteSessionAsync().ConfigureAwait(false);
-            else
-                await EnableRemoteSessionAsync().ConfigureAwait(false);
+        if (await TryRunCommandAsync(session, prompt, mode)) return;
 
-            EventReceived?.Invoke(this, new ChatIdleEvent());
-            return;
-        }
+        await SendPromptAsync(session, prompt, prompt, mode);
+    }
 
+    /// <param name="prompt">What the model gets.</param>
+    /// <param name="displayPrompt">What the user wrote, which differs from the prompt for a command.</param>
+    private async Task SendPromptAsync(CopilotSession session, string prompt, string displayPrompt, ChatSendMode mode)
+    {
         var agent = agentService.SelectedAgent;
 
         var options = new MessageOptions
@@ -2454,12 +2469,13 @@ public abstract partial class CopilotChatServiceBase(
         ConfigureMessageOptions(options);
 
         // The instructions are only for the model; the timeline keeps showing what the user wrote.
-        if (!string.Equals(options.Prompt, prompt, StringComparison.Ordinal)) options.DisplayPrompt = prompt;
+        if (!string.Equals(options.Prompt, displayPrompt, StringComparison.Ordinal))
+            options.DisplayPrompt = displayPrompt;
 
         await ApplyAgentModelAsync(agent).ConfigureAwait(false);
 
         var attachments = CollectAttachments() ?? new List<Attachment>();
-        attachments.AddRange(TakeSessionMentions(prompt));
+        attachments.AddRange(TakeSessionMentions(displayPrompt));
         if (attachments.Count > 0) options.Attachments = attachments;
 
         var sdkMode = mode switch
@@ -2474,7 +2490,7 @@ public abstract partial class CopilotChatServiceBase(
         // ends before any request was billed (e.g. an abort) would report a stale model.
         if (mode == ChatSendMode.Send) _lastTurnModel = null;
 
-        await _session.SendAsync(options).ConfigureAwait(false);
+        await session.SendAsync(options).ConfigureAwait(false);
 
         Dispatcher.UIThread.Post(ClearAttachmentsAfterSend);
     }
@@ -3231,7 +3247,7 @@ public abstract partial class CopilotChatServiceBase(
             RemoteSessionUrl = result.Url;
             IsRemoteSession = !string.IsNullOrWhiteSpace(result.Url);
             if (IsRemoteSession)
-                EventReceived?.Invoke(this, new ChatMessageEvent($"Remote session active: {result.Url}"));
+                EventReceived?.Invoke(this, new ChatMessageEvent(DescribeRemoteSession(result.Url!)));
             else
                 EventReceived?.Invoke(this, new ChatErrorEvent("Copilot did not return a remote session URL."));
 

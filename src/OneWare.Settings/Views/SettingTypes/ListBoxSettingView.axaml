@@ -43,10 +43,9 @@
                         <PathIcon Classes="small" Data="{StaticResource Icon.Edit}" />
                     </Button>
                 </StackPanel>
-                <ListBox Grid.Row="1" ItemsSource="{Binding Setting.Items}" Height="100"
+                <ListBox Grid.Row="1" Classes="docked" ItemsSource="{Binding Setting.Items}" Height="100"
                          IsEnabled="{Binding Setting.IsEnabledObservable^, FallbackValue={x:True}}"
-                         SelectedIndex="{Binding SelectedIndex}"
-                         BorderThickness="0 1 0 0" />
+                         SelectedIndex="{Binding SelectedIndex}" />
             </Grid>
         </Border>
 

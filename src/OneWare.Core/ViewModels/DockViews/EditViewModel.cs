@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Text;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit.Document;
@@ -32,9 +33,19 @@ public class EditViewModel : ExtendedDocument, IEditor
     private readonly ISettingsService _settingsService;
     private readonly IWindowService _windowService;
 
+    // Lives as long as the current content, see Reset
     private CompositeDisposable _composite = new();
 
+    // Lives as long as the tab
+    private readonly CompositeDisposable _lifetime = new();
+
     private IEnumerable<ErrorListItem>? _diagnostics;
+    private Encoding _encoding = TextFile.DefaultEncoding;
+
+    // False until the file was loaded once. Before that the document is empty and must never be saved.
+    private bool _hasContent;
+    private bool _isAskingForReload;
+    private bool _keepContent;
     private int _loadGeneration;
 
     public EditViewModel(string fullPath, ILogger logger, IFileIconService fileIconService, ISettingsService settingsService,
@@ -49,8 +60,8 @@ public class EditViewModel : ExtendedDocument, IEditor
         _errorService = errorService;
         _backupService = backupService;
 
-        TopExtensions = windowService.GetUiExtensions("EditView_Top");
-        BottomExtensions = windowService.GetUiExtensions("EditView_Bottom");
+        TopExtensions = windowService.GetUiExtensions(UiExtensionPoints.EditorTop);
+        BottomExtensions = windowService.GetUiExtensions(UiExtensionPoints.EditorBottom);
 
         Title = $"Loading {Path.GetFileName(fullPath)}";
 
@@ -59,11 +70,17 @@ public class EditViewModel : ExtendedDocument, IEditor
         Undo = new RelayCommand(() => Editor.Undo());
         Redo = new RelayCommand(() => Editor.Redo());
 
-        _languageManager.LanguageSupportAdded += (_, s) =>
+        EventHandler<string> onLanguageSupportAdded = (_, s) =>
         {
             if (Path.GetExtension(FullPath) == s)
-                Dispatcher.UIThread.Post(() => UpdateCurrentFile(FullPath));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_lifetime.IsDisposed) UpdateCurrentFile(FullPath);
+                });
         };
+        _languageManager.LanguageSupportAdded += onLanguageSupportAdded;
+        Disposable.Create(() => _languageManager.LanguageSupportAdded -= onLanguageSupportAdded)
+            .DisposeWith(_lifetime);
 
         this.WhenValueChanged(x => x.Diagnostics).Subscribe(x =>
         {
@@ -100,21 +117,23 @@ public class EditViewModel : ExtendedDocument, IEditor
             Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
         });
 
-        _errorService.ErrorRefresh += (sender, o) =>
+        EventHandler<object?> onErrorRefresh = (_, o) =>
         {
             if (o is string path && path.EqualPaths(FullPath))
                 Diagnostics = _errorService.GetErrorsForFile(FullPath);
         };
+        _errorService.ErrorRefresh += onErrorRefresh;
+        Disposable.Create(() => _errorService.ErrorRefresh -= onErrorRefresh).DisposeWith(_lifetime);
 
         _settingsService.GetSettingObservable<bool>("Editor_UseSpaces").Subscribe(x =>
         {
             Editor.Options.ConvertTabsToSpaces = x;
-        });
+        }).DisposeWith(_lifetime);
 
         _settingsService.GetSettingObservable<int>("Editor_IndentationSize").Subscribe(x =>
         {
             Editor.Options.IndentationSize = x;
-        });
+        }).DisposeWith(_lifetime);
     }
 
     public bool DisableEditViewEvents { get; private set; }
@@ -142,6 +161,51 @@ public class EditViewModel : ExtendedDocument, IEditor
 
     public event EventHandler? FileSaved;
 
+    public override void InitializeContent()
+    {
+        var changedOnDisk = _hasContent && File.Exists(FullPath) && File.GetLastWriteTime(FullPath) > LastSaveTime;
+        var ask = changedOnDisk &&
+                  (IsDirty || _settingsService.GetSettingValue<bool>("Editor_NotifyExternalChanges"));
+
+        _keepContent = ask;
+        base.InitializeContent();
+        _keepContent = false;
+
+        if (ask) _ = AskForReloadAsync();
+    }
+
+    private async Task AskForReloadAsync()
+    {
+        if (_isAskingForReload) return;
+        _isAskingForReload = true;
+
+        try
+        {
+            var message = $"{Path.GetFileName(FullPath)} was changed by another program.\n" +
+                          (IsDirty ? "Reload it and discard your unsaved changes?" : "Do you want to reload it?");
+
+            var result = await _windowService.ShowYesNoAsync("File changed", message, MessageBoxIcon.Warning,
+                _mainDockService.GetWindowOwner(this));
+
+            if (_lifetime.IsDisposed) return;
+
+            if (result == MessageBoxStatus.Yes)
+            {
+                IsDirty = false;
+                UpdateCurrentFile(FullPath);
+            }
+            else
+            {
+                // The content differs from the file now, so closing the tab has to ask
+                IsDirty = true;
+            }
+        }
+        finally
+        {
+            _isAskingForReload = false;
+        }
+    }
+
     protected override void UpdateCurrentFile(string? oldPath)
     {
         Reset();
@@ -152,9 +216,14 @@ public class EditViewModel : ExtendedDocument, IEditor
 
         var generation = _loadGeneration;
 
+        // Unsaved changes survive a rename, a new language plugin and changes made by other programs
+        var keepContent = _hasContent && (IsDirty || _keepContent);
+
         async Task OnInitialized()
         {
-            var result = await LoadAsync(generation);
+            var result = true;
+            if (keepContent) IsLoading = false;
+            else result = await LoadAsync(generation);
 
             // A newer reload started while this one was loading; that one sets up the editor.
             if (generation != _loadGeneration) return;
@@ -162,6 +231,12 @@ public class EditViewModel : ExtendedDocument, IEditor
             var disableAfterSetting =
                 (int)_settingsService.GetSettingValue<double>("TypeAssistance_DisableLargeFile_Min");
             DisableEditViewEvents = CurrentDocument.TextLength > disableAfterSetting;
+
+            Observable.FromEventPattern(
+                    h => Editor.Document.TextChanged += h,
+                    h => Editor.Document.TextChanged -= h)
+                .Subscribe(_ => { IsDirty = true; }).DisposeWith(_composite);
+
             if (DisableEditViewEvents)
             {
                 ContainerLocator.Container.Resolve<ILogger>()
@@ -183,11 +258,6 @@ public class EditViewModel : ExtendedDocument, IEditor
                 {
                     if (Editor.TextMateInstallation != null) Editor.RemoveTextmate();
                 }
-
-                Observable.FromEventPattern(
-                        h => Editor.Document.TextChanged += h,
-                        h => Editor.Document.TextChanged -= h)
-                    .Subscribe(x => { IsDirty = true; }).DisposeWith(_composite);
 
                 if (result) InitTypeAssistance();
             }
@@ -274,8 +344,8 @@ public class EditViewModel : ExtendedDocument, IEditor
     public async Task<bool> WaitForEditorReadyAsync()
     {
         const int timeOut = 1000;
-        var now = DateTime.Now.Millisecond;
-        while (DateTime.Now.Millisecond - now < timeOut)
+        var start = Environment.TickCount64;
+        while (Environment.TickCount64 - start < timeOut)
         {
             if (Editor is { IsInitialized: true }) return true;
             await Task.Delay(100);
@@ -284,7 +354,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         return false;
     }
 
-    public void JumpToLine(int lineNumber, bool select = true)
+    public virtual void JumpToLine(int lineNumber, bool select = true)
     {
         _ = JumpToLineAsync(lineNumber, select);
     }
@@ -302,7 +372,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         }
     }
 
-    public void Select(int offset, int length)
+    public virtual void Select(int offset, int length)
     {
         _ = SelectAsync(offset, length);
     }
@@ -312,6 +382,7 @@ public class EditViewModel : ExtendedDocument, IEditor
         var r = base.OnClose();
         if (!r) return false;
         _composite.Dispose();
+        _lifetime.Dispose();
         return true;
     }
 
@@ -344,9 +415,13 @@ public class EditViewModel : ExtendedDocument, IEditor
     {
         if (IsReadOnly || string.IsNullOrWhiteSpace(FullPath)) return true;
 
+        // There is nothing to save yet, writing now would empty the file
+        if (!_hasContent || IsLoading) return !IsDirty;
+
+        var savedVersion = CurrentDocument.Version;
         try
         {
-            await PlatformHelper.WriteTextFileAsync(FullPath, CurrentDocument.Text);
+            await TextFile.WriteAsync(FullPath, CurrentDocument.Text, _encoding);
         }
         catch (Exception e)
         {
@@ -357,7 +432,8 @@ public class EditViewModel : ExtendedDocument, IEditor
         ContainerLocator.Container.Resolve<ILogger>()
             ?.Log($"Saved {Path.GetFileName(FullPath)}!");
 
-        IsDirty = false;
+        // Text typed while the file was written is not saved yet
+        if (ReferenceEquals(CurrentDocument.Version, savedVersion)) IsDirty = false;
         LastSaveTime = DateTime.Now;
         LoadingFailed = false;
 
@@ -375,14 +451,15 @@ public class EditViewModel : ExtendedDocument, IEditor
         var success = true;
         try
         {
-            await using var stream = File.OpenRead(FullPath);
-            using var reader = new StreamReader(stream);
+            var path = FullPath;
+            var writeTime = File.GetLastWriteTime(path);
 
-            var doc = await Task.Run(() =>
+            var (doc, encoding) = await Task.Run(() =>
             {
-                var d = new TextDocument(reader.ReadToEnd());
+                var content = TextFile.Read(path);
+                var d = new TextDocument(content.Text);
                 d.SetOwnerThread(null);
-                return d;
+                return (d, content.Encoding);
             });
 
             // Overtaken by a newer reload (or the tab was closed): showing this document now would replace
@@ -393,7 +470,9 @@ public class EditViewModel : ExtendedDocument, IEditor
 
             Editor.Document = doc;
 
-            LastSaveTime = File.GetLastWriteTime(FullPath);
+            _encoding = encoding;
+            _hasContent = true;
+            LastSaveTime = writeTime;
 
             CurrentDocument.UndoStack.ClearAll();
         }

@@ -89,6 +89,18 @@ public class KeyConfigSerializerTests : IDisposable
         }));
     }
 
+    [Fact]
+    public void SaveHotkeys_KeepsRemovedDefault()
+    {
+        var saved = new TestCommand("Command") { DefaultGesture = SavedGesture, ActiveGesture = null };
+        KeyConfigSerializer.SaveHotkeys(_path, [saved]);
+
+        var loaded = new TestCommand("Command") { DefaultGesture = SavedGesture, ActiveGesture = SavedGesture };
+        KeyConfigSerializer.LoadHotkeys(_path, [loaded]);
+
+        Assert.Null(loaded.ActiveGesture);
+    }
+
     private sealed class TestCommand(string name) : ApplicationCommandBase(name)
     {
         public override bool Execute(ILogical source) => false;

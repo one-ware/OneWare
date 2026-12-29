@@ -44,6 +44,12 @@ public abstract class ProjectEntry : ObservableObject, IProjectEntry
         set => SetProperty(ref field, value);
     } = 1f;
 
+    public bool IsHidden
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
     public IReadOnlyList<ProjectExplorerTag> Tags
     {
         get;

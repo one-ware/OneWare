@@ -37,5 +37,7 @@
     <StyleInclude Source="avares://OneWare.Essentials/Styles/Controls/ScrollViewer.axaml" />
     <StyleInclude Source="avares://OneWare.Essentials/Styles/Controls/Expander.axaml" />
     <StyleInclude Source="avares://OneWare.Essentials/Controls/SharedControls.axaml" />
+    <!-- Last, overrides the surfaces of popups -->
+    <StyleInclude Source="avares://OneWare.Essentials/Styles/Controls/Glass.axaml" />
 
 </Styles>

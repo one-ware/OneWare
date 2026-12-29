@@ -17,7 +17,7 @@ public partial class LibraryExplorerView : UserControl
             var vm = x as LibraryExplorerViewModel;
             if (vm == null) return;
 
-            AddHandler(SearchBox.SearchEvent, (o, i) => { vm.OnSearch(); }, RoutingStrategies.Bubble);
+            AddHandler(SearchBox.SearchEvent, (o, i) => { _ = vm.OnSearchAsync(); }, RoutingStrategies.Bubble);
         });
 
         TreeViewContextMenu.Opening += (sender, args) =>

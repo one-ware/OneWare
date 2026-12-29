@@ -25,7 +25,7 @@ examples. The public API surface and extension points are documented in
    </Project>
    ```
 
-   `OneWare.Module.props` sets `net10.0`, nullable, implicit usings and compiled Avalonia bindings. For a
+   `OneWare.Module.props` sets `net11.0`, nullable, implicit usings and compiled Avalonia bindings. For a
    new NuGet package, add `build/props/<Package>.props` (and list it under the `/build/props/` folder in `OneWare.slnx`).
 
 2. **Entry point**: `<Name>Module.cs` in the project root:
@@ -69,22 +69,30 @@ examples. The public API surface and extension points are documented in
 
    Browser (WASM) builds can't start processes or use native libraries, so keep such modules desktop-only.
 
-5. **UI**: follow the `oneware-styling` skill for any `.axaml`.
+5. **UI**: follow the `oneware-styling` skill for any `.axaml`. Register menu items and UI extensions with the constants
+   in `MenuPaths`, `UiExtensionPoints` and `FpgaUiExtensionPoints` instead of string keys.
 
 6. **Tests** (when the module has logic): `tests/OneWare.<Name>.UnitTests/`, importing `build/props/XUnit.props`
-   (xUnit v2). For UI tests, also import `build/props/Avalonia.Headless.XUnit.props`, add a `TestApp.cs` with
+   (xUnit v3, so the test project is an executable). For UI tests, also import `build/props/Avalonia.Headless.XUnit.props`, add a `TestApp.cs` with
    `[assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]` and use `[AvaloniaFact]` (see
    `tests/OneWare.Dock.HeadlessTests`). Add the test project to the `/Tests/` folder in `OneWare.slnx`.
 
 ## External plugin
 
-- Reference `OneWare.Essentials` (and optionally `OneWare.UniversalFpgaProjectSystem`) as NuGet packages with
-  `Private="false" ExcludeAssets="runtime;Native"` and set `<EnableDynamicLoading>true</EnableDynamicLoading>`.
-- Ship a `compatibility.txt` (`AssemblyName : Version` per line) next to the assemblies. The csproj snippet in
-  `docs/PluginDevelopment.md` generates it on build.
-- A plugin that extends another plugin declares `dependencies` in its package manifest version and lists the
-  other plugin's shared assembly in `compatibility.txt`; see "Plugins that extend another plugin" in
+- Plugin repositories use `src/OneWare.Plugin.Sdk` (MSBuild SDK, imported in `Directory.Build.props/.targets`): set
+  `<EnableDynamicLoading>true</EnableDynamicLoading>`, reference OneWare with `<OneWareReference Include="..."/>` and
+  host packages with `<HostPackageReference Include="..."/>`. `OneWareSourcePath` builds against this checkout,
+  `dotnet run` starts Studio with the plugin, `-t:PackPlugin` writes the release files. See "OneWare Plugin SDK" in
   `docs/PluginDevelopment.md`.
+- After changing a package version of Studio, regenerate the host package list of the SDK:
+  `ONEWARE_UPDATE_HOST_PACKAGES=1 dotnet test tests/OneWare.Studio.Desktop.UnitTests --filter PluginSdkHostPackages`.
+  The same test fails when the list is outdated.
+- The build writes `oneware-plugin.json` next to the assemblies, from all `Private="false"` references. `OneWare.*` and other-plugin assemblies need
+  the same major version and an equal or newer version, third-party assemblies only need to be present.
+  `PluginReferenceVerifier` additionally rejects plugins whose own code uses APIs the host doesn't have.
+- A plugin that extends another plugin declares `dependencies` in its package manifest version and references the
+  other plugin's shared assembly with `Private="false"`, so it is listed in `oneware-plugin.json`; see
+  "Plugins that extend another plugin" in `docs/PluginDevelopment.md`.
 - `tests/OneWare.TestPlugin` is a minimal in-repo plugin for reference.
 
 ## Validation

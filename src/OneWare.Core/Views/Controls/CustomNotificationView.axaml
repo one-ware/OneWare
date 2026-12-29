@@ -1,37 +1,73 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              x:Class="OneWare.Core.Views.Controls.CustomNotificationView"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:OneWare.Core.ViewModels.Controls"
-             mc:Ignorable="d" d:DesignWidth="200" d:DesignHeight="100"
-             x:DataType="controls:CustomNotificationViewModel">
-    <Border Padding="{DynamicResource ThemePaddingLarge}" MinHeight="20" UseLayoutRounding="False">
-        <Grid ColumnDefinitions="Auto,*">
-            <Panel IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,12,0"
-                   Width="25" Height="25" VerticalAlignment="Top">
-                <Image Source="{Binding Icon}" VerticalAlignment="Center" />
-            </Panel>
-            <DockPanel Grid.Column="1" LastChildFill="false">
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" TextWrapping="Wrap"
-                           Classes="semibold" />
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap"
-                           Opacity=".8"
-                           Margin="0,8,0,0" />
+             mc:Ignorable="d" d:DesignWidth="344" d:DesignHeight="100"
+             x:DataType="controls:CustomNotificationViewModel"
+             AutomationProperties.LiveSetting="Polite">
 
-                <StackPanel IsVisible="{Binding ButtonText, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            Margin="0,8, 0, 0" DockPanel.Dock="Bottom" Spacing="0" Orientation="Horizontal">
-                    <Border>
-                        <Button NotificationCard.CloseOnClick="True" Classes="primary"
-                                Cursor="Hand" Height="30"
-                                Command="{Binding ExecuteButton}">
-                            <TextBlock Text="{Binding ButtonText}" Classes="h4"
-                                       Margin="4" VerticalAlignment="Center" />
-                        </Button>
-                    </Border>
+    <UserControl.Styles>
+        <!-- The card has a pseudo class for the type of the notification -->
+        <Style Selector="PathIcon#TypeIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.Info}" />
+            <Setter Property="Foreground" Value="{DynamicResource InfoBrush}" />
+        </Style>
+        <Style Selector="NotificationCard:success PathIcon#TypeIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.Check}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="NotificationCard:warning PathIcon#TypeIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.Warning}" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="NotificationCard:error PathIcon#TypeIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.ErrorOutline}" />
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Clips the remaining time to the rounded corners of the card -->
+    <Border CornerRadius="{DynamicResource ThemeCornerRadiusLarge}" ClipToBounds="True">
+        <Panel>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="12 10 8 12">
+                <Panel VerticalAlignment="Top">
+                    <PathIcon Name="TypeIcon" Width="16" Height="16" Margin="0 2 0 0"
+                              IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                    <Image Width="24" Height="24" Source="{Binding Icon}"
+                           IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Panel>
+
+                <StackPanel Grid.Column="1" Spacing="{DynamicResource ThemeSpacingSmall}" Margin="0 2 0 0">
+                    <TextBlock Classes="semibold" Text="{Binding Title}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxLines="6"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource ThemeForegroundLowBrush}"
+                               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Button Name="ActionButton" Classes="primary" HorizontalAlignment="Left" Margin="0 6 0 0"
+                            NotificationCard.CloseOnClick="True"
+                            Command="{Binding ExecuteButton}"
+                            IsVisible="{Binding ButtonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <!-- Plain text would use the template for text notifications, which has a margin -->
+                        <TextBlock Text="{Binding ButtonText}" />
+                    </Button>
                 </StackPanel>
 
-            </DockPanel>
-        </Grid>
+                <Button Name="CloseButton" Grid.Column="2" Classes="icon small" VerticalAlignment="Top"
+                        ToolTip.Tip="Close" AutomationProperties.Name="Close"
+                        NotificationCard.CloseOnClick="True">
+                    <PathIcon Width="9" Height="9" Data="{StaticResource Icon.Close}" />
+                </Button>
+            </Grid>
+
+            <!-- Remaining time -->
+            <Border Name="RemainingTime" Height="2" VerticalAlignment="Bottom" RenderTransformOrigin="0%,50%"
+                    Background="{Binding #TypeIcon.Foreground}" Opacity="0.6" IsVisible="False">
+                <Border.RenderTransform>
+                    <ScaleTransform />
+                </Border.RenderTransform>
+            </Border>
+        </Panel>
     </Border>
 </UserControl>

@@ -62,13 +62,12 @@ public class UniversalFpgaProjectTestBenchToolBarViewModel : ObservableObject
         {
             SetProperty(ref field, value);
 
-            if (TestBenchContext != null)
+            // Null means that the simulator is not available, for example because its plugin is not loaded.
+            // The choice stays in the file for the time it is available again.
+            if (TestBenchContext != null && value != null &&
+                TestBenchContext.GetBenchProperty("simulator") != value.Name)
             {
-                if (value != null)
-                    TestBenchContext.SetBenchProperty("simulator", value.Name);
-                else
-                    TestBenchContext.RemoveBenchProperty("simulator");
-
+                TestBenchContext.SetBenchProperty("simulator", value.Name);
                 _ = TestBenchContextManager.SaveContextAsync(TestBenchContext);
             }
         }

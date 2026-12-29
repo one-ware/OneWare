@@ -1,15 +1,26 @@
 using System.Reflection;
 namespace OneWare.Essentials.PackageManager.Compatibility;
 
-public class PluginCompatibilityChecker
+/// <summary>
+///     Checks the <see cref="PluginManifest" /> of a plugin against OneWare Studio and the loaded plugins.
+/// </summary>
+/// <remarks>
+///     <list type="bullet">
+///         <item>
+///             OneWare assemblies (<c>OneWare.*</c>) and assemblies provided by other plugins must have the same
+///             major version and an equal or newer version. With calendar versioning the major version is the year,
+///             so a plugin built for 2027.1 runs on every 2027.x release from 2027.1 on.
+///         </item>
+///         <item>Other (third-party) assemblies only need to be present, their version is not checked.</item>
+///         <item>An installed plugin must only use APIs that exist in the running application.</item>
+///         <item>A plugin without a valid manifest is not compatible.</item>
+///     </list>
+/// </remarks>
+public static class PluginCompatibilityChecker
 {
-    public static CompatibilityReport CheckCompatibilityPath(string path)
-    {
-        return CheckCompatibilityPath(path, null);
-    }
-
     /// <summary>
-    ///     Checks the <c>compatibility.txt</c> of the plugin at <paramref name="path" />.
+    ///     Checks the <c>oneware-plugin.json</c> of the plugin at <paramref name="path" /> and whether the APIs its
+    ///     assemblies use exist, see <see cref="PluginReferenceVerifier" />.
     /// </summary>
     /// <param name="path">Plugin folder.</param>
     /// <param name="pluginAssemblies">
@@ -17,176 +28,135 @@ public class PluginCompatibilityChecker
     ///     assemblies that are not part of the core application.
     /// </param>
     public static CompatibilityReport CheckCompatibilityPath(string path,
-        IReadOnlyDictionary<string, Version>? pluginAssemblies)
+        IReadOnlyDictionary<string, Version> pluginAssemblies)
     {
-        try
-        {
-            var depFilePath = Path.Combine(path, "compatibility.txt");
-            
-            if (!File.Exists(depFilePath))
-            {
-                return new CompatibilityReport(false, []);
-            }
+        var manifest = PluginManifest.Load(path);
+        if (manifest == null) return InvalidManifest();
 
-            return CheckCompatibility(File.ReadAllText(depFilePath), pluginAssemblies);
-        }
-        catch
-        {
-            return new CompatibilityReport(false, []);
-        }
-    }
-
-    public static CompatibilityReport CheckCompatibility(string? deps)
-    {
-        return CheckCompatibility(deps, null);
+        var report = CheckCompatibility(manifest, pluginAssemblies);
+        return report.IsCompatible ? CheckReferences(path, report) : report;
     }
 
     /// <summary>
-    ///     Checks the content of a <c>compatibility.txt</c> against the core application and
-    ///     <paramref name="pluginAssemblies" />, the assemblies provided by already loaded plugins.
+    ///     Adds the APIs the plugin uses but the application does not provide. APIs missing in the plugin's own code
+    ///     make it incompatible. Third-party libraries often contain code paths the plugin never uses, so they only
+    ///     add an issue.
     /// </summary>
-    public static CompatibilityReport CheckCompatibility(string? deps,
-        IReadOnlyDictionary<string, Version>? pluginAssemblies)
+    private static CompatibilityReport CheckReferences(string path, CompatibilityReport report)
     {
+        IReadOnlyList<MissingApi> missing;
         try
         {
-            var records = new List<CompatibilityIssue>();
-            var isCompatible = true;
-
-            if (deps == null)
-            {
-                return new CompatibilityReport(false, records);
-            }
-
-            var depsList = deps.Trim().Split('\n');
-
-            var coreDeps = GetReferencedAssembliesRecursive(Assembly.GetEntryAssembly()!);
-
-            foreach (var dep in depsList)
-            {
-                var parts = dep.Split(':');
-
-                if (parts.Length < 2)
-                {
-                    isCompatible = false;
-                    break;
-                }
-                var dependencyName = parts[0].Trim();
-                var versionString = parts[1].Trim();
-
-                var dependencyVersionFull = Version.Parse(NormalizeVersion(versionString));
-
-                switch (dependencyName)
-                {
-                    //TODO
-                    case "OneWare.Markdown.Avalonia.Tight":
-                    case "OneWare.Markdown.Avalonia.SyntaxHigh":
-                    case "OneWare.AvaloniaEdit":
-                    case "OneWare.AvaloniaEdit.TextMate":
-                        continue;
-                }
-
-                var providedVersion = coreDeps.TryGetValue(dependencyName, out var coreDep) ? coreDep.Version : null;
-                if (providedVersion == null && pluginAssemblies != null)
-                    pluginAssemblies.TryGetValue(dependencyName, out providedVersion);
-
-                if (providedVersion == null)
-                {
-                    records.Add(new CompatibilityIssue(
-                        dependencyName,
-                        dependencyVersionFull,
-                        null,
-                        CompatibilityRecordKind.MissingDependency));
-                    isCompatible = false;
-                    continue;
-                }
-
-                var required = dependencyVersionFull;
-                var provided = NormalizeVersion(providedVersion);
-                var comparison = provided.CompareTo(required);
-                var requiresCoreUpdate = comparison < 0;
-                var pluginOutdated = comparison > 0;
-
-                if (provided.Major != required.Major ||
-                    provided.Minor != required.Minor ||
-                    provided.Build < required.Build)
-                {
-                    if (requiresCoreUpdate)
-                    {
-                        records.Add(new CompatibilityIssue(
-                            dependencyName,
-                            required,
-                            provided,
-                            CompatibilityRecordKind.RequiresCoreUpdate));
-                    }
-                    else if (pluginOutdated)
-                    {
-                        records.Add(new CompatibilityIssue(
-                            dependencyName,
-                            required,
-                            provided,
-                            CompatibilityRecordKind.PluginOutdated));
-                    }
-                    isCompatible = false;
-                }
-                else if (pluginOutdated)
-                {
-                    records.Add(new CompatibilityIssue(
-                        dependencyName,
-                        required,
-                        provided,
-                        CompatibilityRecordKind.PluginOutdated));
-                }
-            }
-
-            return new CompatibilityReport(isCompatible, records);
+            missing = PluginReferenceVerifier.FindMissingApis(PluginAssemblyFiles.Enumerate(path));
         }
-        catch
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new CompatibilityReport(false, []);
+            // An unreadable plugin is reported when it is loaded
+            return report;
         }
+
+        if (missing.Count == 0) return report;
+
+        var issues = missing.OrderByDescending(x => x.IsOwnCode).Select(x =>
+            new CompatibilityIssue(x.HostAssembly, null, null, CompatibilityRecordKind.MissingApi, x.Api));
+
+        return new CompatibilityReport(!missing.Any(x => x.IsOwnCode), [.. report.Issues, .. issues]);
     }
 
     /// <summary>
-    ///     Reads the assembly names listed in the content of a <c>compatibility.txt</c>.
+    ///     Checks the content of an <c>oneware-plugin.json</c>.
     /// </summary>
-    public static IReadOnlyList<string> ReadRequiredAssemblies(string? deps)
+    public static CompatibilityReport CheckCompatibility(string? manifestJson,
+        IReadOnlyDictionary<string, Version> pluginAssemblies)
     {
-        if (string.IsNullOrWhiteSpace(deps)) return [];
-
-        var names = new List<string>();
-        foreach (var line in deps.Split('\n'))
-        {
-            var separator = line.IndexOf(':');
-            if (separator <= 0) continue;
-
-            var name = line[..separator].Trim();
-            if (name.Length > 0) names.Add(name);
-        }
-
-        return names;
+        return PluginManifest.TryParse(manifestJson, out var manifest)
+            ? CheckCompatibility(manifest!, pluginAssemblies)
+            : InvalidManifest();
     }
 
-    private static string NormalizeVersion(string version)
+    public static CompatibilityReport CheckCompatibility(PluginManifest manifest,
+        IReadOnlyDictionary<string, Version> pluginAssemblies)
     {
-        var parts = version.Split('.');
-        while (parts.Length < 4)
+        var hostAssemblies = GetReferencedAssembliesRecursive(Assembly.GetEntryAssembly()!)
+            .Where(x => x.Value.Version != null)
+            .ToDictionary(x => x.Key, x => x.Value.Version!, StringComparer.OrdinalIgnoreCase);
+
+        return CheckCompatibility(manifest, hostAssemblies, pluginAssemblies);
+    }
+
+    internal static CompatibilityReport CheckCompatibility(PluginManifest manifest,
+        IReadOnlyDictionary<string, Version> hostAssemblies, IReadOnlyDictionary<string, Version> pluginAssemblies)
+    {
+        if (manifest.ManifestVersion > PluginManifest.SupportedManifestVersion)
+            return new CompatibilityReport(false, [
+                new CompatibilityIssue(PluginManifest.FileName, new Version(manifest.ManifestVersion, 0),
+                    new Version(PluginManifest.SupportedManifestVersion, 0), CompatibilityRecordKind.RequiresCoreUpdate)
+            ]);
+
+        var issues = new List<CompatibilityIssue>();
+        var isCompatible = true;
+
+        foreach (var (name, required) in manifest.Dependencies)
         {
-            Array.Resize(ref parts, parts.Length + 1);
-            parts[^1] = "0";
+            Version? provided;
+            bool checkVersion;
+
+            if (hostAssemblies.TryGetValue(name, out var hostVersion))
+            {
+                provided = hostVersion;
+                checkVersion = IsOneWareAssembly(name);
+            }
+            else if (pluginAssemblies.TryGetValue(name, out var pluginVersion))
+            {
+                provided = pluginVersion;
+                checkVersion = true;
+            }
+            else
+            {
+                issues.Add(new CompatibilityIssue(name, required, null, CompatibilityRecordKind.MissingDependency));
+                isCompatible = false;
+                continue;
+            }
+
+            if (!checkVersion) continue;
+
+            provided = NormalizeVersion(provided);
+            var comparison = provided.CompareTo(required);
+
+            if (provided.Major != required.Major || comparison < 0)
+            {
+                issues.Add(new CompatibilityIssue(name, required, provided,
+                    comparison < 0 ? CompatibilityRecordKind.RequiresCoreUpdate : CompatibilityRecordKind.PluginOutdated));
+                isCompatible = false;
+            }
+            else if (comparison > 0)
+            {
+                issues.Add(new CompatibilityIssue(name, required, provided, CompatibilityRecordKind.PluginOutdated));
+            }
         }
 
-        return string.Join('.', parts);
+        return new CompatibilityReport(isCompatible, issues);
+    }
+
+    /// <summary>
+    ///     Assemblies of OneWare Studio itself. Their version is checked, other host assemblies only need to be present.
+    /// </summary>
+    public static bool IsOneWareAssembly(string assemblyName)
+    {
+        return assemblyName.StartsWith("OneWare.", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static CompatibilityReport InvalidManifest()
+    {
+        return new CompatibilityReport(false, [
+            new CompatibilityIssue(PluginManifest.FileName, null, null, CompatibilityRecordKind.InvalidManifest)
+        ]);
     }
 
     private static Version NormalizeVersion(Version version)
     {
-        var major = Math.Max(version.Major, 0);
-        var minor = Math.Max(version.Minor, 0);
-        var build = Math.Max(version.Build, 0);
-        var revision = Math.Max(version.Revision, 0);
-
-        return new Version(major, minor, build, revision);
+        return new Version(Math.Max(version.Major, 0), Math.Max(version.Minor, 0), Math.Max(version.Build, 0),
+            Math.Max(version.Revision, 0));
     }
 
     public static Dictionary<string, AssemblyName> GetReferencedAssembliesRecursive(Assembly rootAssembly)

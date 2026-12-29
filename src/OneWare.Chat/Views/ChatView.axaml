@@ -326,21 +326,21 @@
                 <ContentControl Grid.Row="0"
                                 Content="{Binding Service.TopUiExtension, FallbackValue={x:Null}}" />
 
-                <TextBox Grid.Row="1" Name="CommandBox" Watermark="Type your task here..."
+                <TextBox Grid.Row="1" Name="CommandBox" PlaceholderText="Type your task here..."
                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" MaxHeight="240"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          Padding="10 10 10 8" BorderThickness="0" Background="Transparent"
                          VerticalContentAlignment="Top" CaretBlinkInterval="00:00:00.5"
                          Text="{Binding CurrentMessage, Mode=TwoWay}" />
 
-                <!-- @mention suggestions (another chat, ...). Doesn't take focus, the input keeps the keyboard. -->
-                <Popup Grid.Row="1" Name="MentionPopup" PlacementTarget="{Binding #CommandBox}"
+                <!-- Suggestions for @mentions (another chat, ...) and /commands. Doesn't take focus, the input keeps the keyboard. -->
+                <Popup Grid.Row="1" Name="SuggestionPopup" PlacementTarget="{Binding #CommandBox}"
                        Placement="TopEdgeAlignedLeft" IsLightDismissEnabled="True"
                        OverlayDismissEventPassThrough="True">
                     <Border Classes="overlay" Padding="4" MinWidth="240" MaxWidth="420">
-                        <ListBox Name="MentionList" Classes="transparent" Focusable="False" MaxHeight="220">
+                        <ListBox Name="SuggestionList" Classes="transparent" Focusable="False" MaxHeight="220">
                             <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="models:ChatMentionCandidate">
+                                <DataTemplate x:DataType="viewModels:ChatInputSuggestion">
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Classes="caption" Text="{Binding Description}"
@@ -400,8 +400,10 @@
 
         </Border>
 
-        <!-- Footer row: chat service selection (left) + service-specific extension (right) -->
+        <!-- Footer row: chat service selection (left) + service-specific extension (right).
+             Extensions can adapt to its width with a ContainerQuery named "chat-footer". -->
         <Border Grid.Row="2" DataContext="{Binding ComposerSession}"
+                Container.Name="chat-footer" Container.Sizing="Width"
                 BorderBrush="{DynamicResource ThemeBorderLowBrush}" Margin="10 0 10 4">
             <DockPanel LastChildFill="False" VerticalAlignment="Center">
                 <Button Name="MenuButton" DockPanel.Dock="Left" VerticalAlignment="Center">

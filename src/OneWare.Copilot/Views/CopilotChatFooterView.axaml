@@ -4,14 +4,47 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:services="clr-namespace:OneWare.Copilot.Services"
              xmlns:behaviors="clr-namespace:OneWare.Essentials.Behaviors;assembly=OneWare.Essentials"
+             xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
              xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
              mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="30"
              x:Class="OneWare.Copilot.Views.CopilotChatFooterView" x:DataType="services:CopilotChatServiceBase">
+    <UserControl.Styles>
+        <!-- A narrow chat shows the modes as icons. The defaults are the modes in which the agent asks. -->
+        <Style Selector="PathIcon.mode-icon">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Button#ModeButton PathIcon.mode-icon">
+            <Setter Property="Data" Value="{StaticResource Icon.Accept}" />
+        </Style>
+        <Style Selector="Button#ModeButton PathIcon.mode-icon.assisted">
+            <Setter Property="Data" Value="{StaticResource Icon.Brain}" />
+        </Style>
+        <Style Selector="Button#ModeButton PathIcon.mode-icon.bypass">
+            <Setter Property="Data" Value="{StaticResource Icon.Warning}" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="Button#InteractionButton PathIcon.mode-icon">
+            <Setter Property="Data" Value="{StaticResource Icon.CommentMessage}" />
+        </Style>
+        <Style Selector="Button#InteractionButton PathIcon.mode-icon.autopilot">
+            <Setter Property="Data" Value="{StaticResource Icon.Steering}" />
+        </Style>
+        <ContainerQuery Name="chat-footer" Query="max-width:420">
+            <Style Selector="TextBlock.mode-text">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+            <Style Selector="Button PathIcon.mode-icon">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
 
         <!-- Approval mode selector -->
         <Button Name="ModeButton" VerticalAlignment="Center"
-                ToolTip.Tip="Approval mode for tool and command requests">
+                ToolTip.Tip="{Binding SelectedApprovalMode, StringFormat='Approval mode for tool and command requests: {0}'}"
+                AutomationProperties.Name="{Binding SelectedApprovalMode, StringFormat='Approval mode: {0}'}">
             <Button.Flyout>
                 <Flyout FlyoutPresenterClasses="flush"
                         Placement="TopEdgeAlignedLeft">
@@ -37,7 +70,10 @@
                 </Flyout>
             </Button.Flyout>
             <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="{Binding SelectedApprovalMode, FallbackValue=Default}"
+                <PathIcon Classes="small muted mode-icon"
+                          Classes.assisted="{Binding SelectedApprovalMode, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static services:CopilotChatServiceBase.ApprovalModeAssisted}}"
+                          Classes.bypass="{Binding SelectedApprovalMode, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static services:CopilotChatServiceBase.ApprovalModeBypass}}" />
+                <TextBlock Classes="mode-text" Text="{Binding SelectedApprovalMode, FallbackValue=Default}"
                            FontSize="11" VerticalAlignment="Center"
                            Foreground="{DynamicResource ThemeForegroundLowBrush}" />
                 <Image Source="{DynamicResource MaterialDesign.KeyboardArrowDown}" Width="8"
@@ -47,7 +83,8 @@
 
         <!-- Interaction mode selector: whether the agent asks questions or decides on its own -->
         <Button Name="InteractionButton" VerticalAlignment="Center"
-                ToolTip.Tip="Interaction mode: Interactive asks you when a decision is needed, Autopilot decides on its own">
+                ToolTip.Tip="{Binding SelectedInteractionMode, StringFormat='Interaction mode: {0}. Interactive asks you when a decision is needed, Autopilot decides on its own'}"
+                AutomationProperties.Name="{Binding SelectedInteractionMode, StringFormat='Interaction mode: {0}'}">
             <Button.Flyout>
                 <Flyout FlyoutPresenterClasses="flush"
                         Placement="TopEdgeAlignedLeft">
@@ -73,7 +110,9 @@
                 </Flyout>
             </Button.Flyout>
             <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="{Binding SelectedInteractionMode, FallbackValue=Interactive}"
+                <PathIcon Classes="small muted mode-icon"
+                          Classes.autopilot="{Binding SelectedInteractionMode, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static services:CopilotChatServiceBase.InteractionModeAutopilot}}" />
+                <TextBlock Classes="mode-text" Text="{Binding SelectedInteractionMode, FallbackValue=Interactive}"
                            FontSize="11" VerticalAlignment="Center"
                            Foreground="{DynamicResource ThemeForegroundLowBrush}" />
                 <Image Source="{DynamicResource MaterialDesign.KeyboardArrowDown}" Width="8"

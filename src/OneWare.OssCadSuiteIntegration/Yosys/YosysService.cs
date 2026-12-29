@@ -71,7 +71,7 @@ public class YosysService(
     private static IBrush? GetThemeBrush(string key)
     {
         var app = Avalonia.Application.Current;
-        return app?.FindResource(app.RequestedThemeVariant, key) as IBrush;
+        return app?.FindResource(app.ActualThemeVariant, key) as IBrush;
     }
 
     public async Task<bool> SynthAsync(UniversalFpgaProjectRoot project, FpgaModel fpgaModel)
@@ -415,8 +415,7 @@ public class YosysService(
         }
     }
 
-    [Obsolete(message: "Use CreateJsonNetListAsync instead")]
-    public async Task CreateNetListJsonAsync(IProjectFile verilog)
+    public async Task CreateJsonNetListAsync(IProjectFile verilog)
     {
         var command = toolExecutionDispatcherService.CreateToolCommandBuilder("yosys")
             .WithWorkingDirectory(Path.GetDirectoryName(verilog.FullPath)!)

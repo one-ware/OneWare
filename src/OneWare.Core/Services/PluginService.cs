@@ -38,7 +38,9 @@ public class PluginService : IPluginService
 
     private readonly Dictionary<string, Version> _pluginAssemblies = new(StringComparer.OrdinalIgnoreCase);
 
-    public List<IPlugin> InstalledPlugins { get; } = new();
+    private readonly List<IPlugin> _installedPlugins = [];
+
+    public IReadOnlyList<IPlugin> InstalledPlugins => _installedPlugins;
 
     public IReadOnlyDictionary<string, Version> PluginAssemblies => _pluginAssemblies;
 
@@ -51,22 +53,27 @@ public class PluginService : IPluginService
     {
         var initialAssemblies = AppDomain.CurrentDomain.GetAssemblies().ToHashSet();
 
-        var plugin = new Plugin(Path.GetFileName(path), path);
-        InstalledPlugins.Add(plugin);
+        var plugin = new Plugin(
+            IsInstalled(path) ? PluginAssemblyLoader.GetFolderName(path) : PluginAssemblyLoader.GetPluginId(path), path);
+        _installedPlugins.Add(plugin);
 
-        if (PluginCompatibilityChecker.CheckCompatibilityPath(path, _pluginAssemblies) is { IsCompatible: false } test)
+        var compatibility = PluginCompatibilityChecker.CheckCompatibilityPath(path, _pluginAssemblies);
+        plugin.CompatibilityReport = compatibility;
+
+        if (!compatibility.IsCompatible)
         {
-            plugin.CompatibilityReport = test.Report;
-            ContainerLocator.Container?.Resolve<ILogger>().Error($"Plugin {path} failed loading:\n{test.Report}", null, false);
+            ContainerLocator.Container?.Resolve<ILogger>().Error($"Plugin {path} failed loading:\n{compatibility.Report}", null, false);
             _applicationStateService.AddNotification(new ApplicationNotification()
             {
                 Kind = ApplicationNotificationKind.Error,
-                Message = $"Plugin {Path.GetFileName(path)} is not compatible with your version of OneWare."
+                Message = $"{Path.GetFileName(path)} was not loaded. {compatibility.Summary}"
             });
             return plugin;
         }
 
-        plugin.IsCompatible = true;
+        foreach (var issue in compatibility.Issues.Where(x => x.Kind == CompatibilityRecordKind.MissingApi))
+            ContainerLocator.Container?.Resolve<ILogger>().Warning(
+                $"A library of plugin {plugin.Id} uses {issue.Detail}, which {issue.Dependency} no longer provides.");
 
         try
         {
@@ -104,6 +111,14 @@ public class PluginService : IPluginService
         return plugin;
     }
 
+    private bool IsInstalled(string path)
+    {
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+        return parent != null &&
+               string.Equals(parent, Path.TrimEndingDirectorySeparator(Path.GetFullPath(_paths.PluginsDirectory)),
+                   OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
     private string CreateSessionCopy(string path)
     {
         var realPath = Path.Combine(_pluginDirectory, Path.GetFileName(path));
@@ -116,8 +131,9 @@ public class PluginService : IPluginService
     {
         try
         {
-            if (Directory.Exists(plugin.Path)) Directory.Delete(plugin.Path, true);
-            InstalledPlugins.Remove(plugin);
+            // Folders given with --modules belong to the developer of the plugin
+            if (IsInstalled(plugin.Path) && Directory.Exists(plugin.Path)) Directory.Delete(plugin.Path, true);
+            _installedPlugins.Remove(plugin);
         }
         catch (Exception e)
         {
@@ -133,8 +149,7 @@ public class PluginService : IPluginService
             .Where(static fullName => !string.IsNullOrWhiteSpace(fullName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in Directory.GetFiles(path, "*.dll", SearchOption.AllDirectories)
-                     .Where(file => PluginAssemblyLoader.ShouldProbePluginAssembly(path, file)))
+        foreach (var file in PluginAssemblyFiles.Enumerate(path))
         {
             if (!PluginAssemblyLoader.TryGetManagedAssemblyName(file, out var assemblyName))
                 continue;

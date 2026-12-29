@@ -99,7 +99,6 @@ public abstract class ExtendedDocument : Document, IExtendedDocument
             return false;
         }
 
-        _mainDockService.OpenFiles.Remove(FullPath.ToPathKey());
         _mainDockService.UnregisterOpenFile(FullPath);
         
         Reset();
@@ -142,9 +141,9 @@ public abstract class ExtendedDocument : Document, IExtendedDocument
         if (File.Exists(FullPath)) LastSaveTime = File.GetLastWriteTime(FullPath);
 
         if (!string.IsNullOrWhiteSpace(oldPath) && !oldPath.EqualPaths(FullPath))
-            _mainDockService.OpenFiles.Remove(oldPath.ToPathKey());
+            _mainDockService.UnregisterOpenFile(oldPath);
 
-        _mainDockService.OpenFiles.TryAdd(FullPath.ToPathKey(), this);
+        _mainDockService.RegisterOpenFile(FullPath, this);
 
         _lastFullPath = FullPath;
         UpdateCurrentFile(oldPath);

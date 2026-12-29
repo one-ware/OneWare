@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using OneWare.Essentials.Extensions;
+using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 
@@ -15,10 +16,12 @@ public class ProjectWatchInstance : IDisposable
     private readonly Lock _gate = new();
     private readonly ILogger _logger;
     private readonly IMainDockService _mainDockService;
-    private readonly FileSystemWatcher _parentWatcher;
+    private readonly FileSystemWatcher? _parentWatcher;
     private readonly List<FileSystemEventArgs> _pending = new();
     private readonly IProjectExplorerService _projectExplorerService;
     private readonly IProjectRoot _root;
+    private readonly IDisposable? _settingSubscription;
+    private bool _isProcessing;
     private DispatcherTimer? _timer;
 
     public ProjectWatchInstance(IProjectRoot root, IProjectExplorerService projectExplorerService,
@@ -40,16 +43,41 @@ public class ProjectWatchInstance : IDisposable
         _fileSystemWatcher.Renamed += File_Changed;
         _fileSystemWatcher.Created += File_Changed;
 
-        _fileSystemWatcher.Error += (_, _) => _ = Task.Run(FullResyncAsync);
+        // Events were lost, e.g. because too many files changed at once
+        _fileSystemWatcher.Error += (_, _) => Dispatcher.UIThread.Post(() => _ = _root.RefreshAsync(true));
 
-        var parent = Directory.GetParent(root.FullPath)!;
+        // A drive has no parent
+        if (Directory.GetParent(root.FullPath) is { } parent)
+            _parentWatcher = CreateParentWatcher(root, parent.FullName);
 
-        _parentWatcher = new FileSystemWatcher(parent.FullName)
+        try
+        {
+            _settingSubscription = settingsService.GetSettingObservable<bool>("Editor_DetectExternalChanges").Subscribe(x =>
+            {
+                _fileSystemWatcher.EnableRaisingEvents = x;
+                _parentWatcher?.EnableRaisingEvents = x;
+
+                _timer?.Stop();
+                if (!x) return;
+                _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background,
+                    (_, _) => _ = ProcessChangesAsync());
+                _timer.Start();
+            });
+        }
+        catch (Exception e)
+        {
+            _logger.Error(e.Message, e);
+        }
+    }
+
+    private static FileSystemWatcher CreateParentWatcher(IProjectRoot root, string parentPath)
+    {
+        var watcher = new FileSystemWatcher(parentPath)
         {
             NotifyFilter = NotifyFilters.DirectoryName
         };
 
-        _parentWatcher.Renamed += (_, e) =>
+        watcher.Renamed += (_, e) =>
         {
             if (string.Equals(e.OldFullPath, root.FullPath, StringComparison.OrdinalIgnoreCase))
                 // root was renamed, we detect is as it was deleted
@@ -60,7 +88,7 @@ public class ProjectWatchInstance : IDisposable
                 });
         };
 
-        _parentWatcher.Deleted += (_, e) =>
+        watcher.Deleted += (_, e) =>
         {
             if (string.Equals(e.FullPath, root.FullPath, StringComparison.OrdinalIgnoreCase))
                 // root was deleted
@@ -70,157 +98,97 @@ public class ProjectWatchInstance : IDisposable
                     root.IsExpanded = false;
                 });
         };
-        _parentWatcher.Error += (_, _) => _ = Task.Run(FullResyncAsync);
 
-        try
-        {
-            settingsService.GetSettingObservable<bool>("Editor_DetectExternalChanges").Subscribe(x =>
-            {
-                _fileSystemWatcher.EnableRaisingEvents = x;
-                _parentWatcher.EnableRaisingEvents = x;
-
-                _timer?.Stop();
-                if (!x) return;
-                _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) =>
-                {
-                    ProcessChanges();
-                });
-                _timer.Start();
-            });
-        }
-        catch (Exception e)
-        {
-            _logger.Error(e.Message, e);
-        }
+        return watcher;
     }
 
     public void Dispose()
     {
+        _settingSubscription?.Dispose();
         _timer?.Stop();
         _fileSystemWatcher.Dispose();
-        _parentWatcher.Dispose();
+        _parentWatcher?.Dispose();
     }
 
     private void File_Changed(object source, FileSystemEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.FullPath)) return;
-        if (IsHiddenPath(e.FullPath)) return;
+        if (IsIgnored(e.FullPath) && (e is not RenamedEventArgs renamed || IsIgnored(renamed.OldFullPath))) return;
         lock (_gate)
         {
             _pending.Add(e);
         }
     }
 
-    private void ProcessChanges()
+    private async Task ProcessChangesAsync()
     {
-        List<FileSystemEventArgs> batch;
+        if (_isProcessing) return;
+
+        FileSystemEventArgs[] batch;
         lock (_gate)
         {
             if (_pending.Count == 0) return;
-            batch = new List<FileSystemEventArgs>(_pending);
+            batch = _pending.ToArray();
             _pending.Clear();
         }
 
-        _ = Task.Run(async () =>
+        _isProcessing = true;
+        try
         {
-            var plan = BuildPlan(batch);
-            await ApplyPlanAsync(plan);
-        });
+            foreach (var rename in batch.OfType<RenamedEventArgs>())
+                HandleRenameForOpenFiles(rename.OldFullPath, rename.FullPath);
+
+            var touchedFiles = batch
+                .Where(x => x.ChangeType != WatcherChangeTypes.Deleted)
+                .Select(x => x.FullPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in touchedFiles)
+                await HandleFileTouchAsync(path);
+
+            foreach (var folder in GetChangedFolders(batch))
+                await folder.RefreshAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.Error(e.Message, e);
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
     }
 
-    private FsPlan BuildPlan(IEnumerable<FileSystemEventArgs> events)
+    /// <summary>
+    ///     Loaded folders whose content may have changed. For changes inside folders that are not loaded this is the
+    ///     closest loaded parent, because it may have to show or hide the folder.
+    /// </summary>
+    private HashSet<IProjectFolder> GetChangedFolders(IEnumerable<FileSystemEventArgs> batch)
     {
-        var removeTrees = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var removeEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var upsertTrees = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var upsertEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var touchEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var reconcileParents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var renames = new List<RenameChange>();
-        var renameKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var e in events.OfType<RenamedEventArgs>())
+        foreach (var e in batch)
         {
-            var oldPath = e.OldFullPath;
-            var newPath = e.FullPath;
+            // The content of a file does not matter for the tree
+            if (e.ChangeType == WatcherChangeTypes.Changed) continue;
 
-            if (!string.IsNullOrWhiteSpace(oldPath))
-            {
-                MarkRemoval(oldPath, removeTrees, removeEntries);
-                MarkParent(oldPath, reconcileParents);
-            }
-
-            if (!string.IsNullOrWhiteSpace(newPath))
-            {
-                MarkUpsert(newPath, upsertTrees, upsertEntries, reconcileParents);
-                MarkParent(newPath, reconcileParents);
-            }
-
-            if (!string.IsNullOrWhiteSpace(oldPath) && !string.IsNullOrWhiteSpace(newPath) &&
-                !oldPath.Equals(newPath, StringComparison.OrdinalIgnoreCase))
-            {
-                var key = $"{oldPath}\0{newPath}";
-                if (renameKeys.Add(key))
-                    renames.Add(new RenameChange(oldPath, newPath));
-            }
+            if (Path.GetDirectoryName(e.FullPath) is { } parent) paths.Add(parent);
+            if (e is RenamedEventArgs renamed && Path.GetDirectoryName(renamed.OldFullPath) is { } oldParent)
+                paths.Add(oldParent);
         }
 
-        foreach (var e in events.Where(x => x is not RenamedEventArgs))
+        var folders = new HashSet<IProjectFolder>();
+        foreach (var path in paths)
         {
-            switch (e.ChangeType)
-            {
-                case WatcherChangeTypes.Deleted:
-                    MarkRemoval(e.FullPath, removeTrees, removeEntries);
-                    MarkParent(e.FullPath, reconcileParents);
-                    break;
-                case WatcherChangeTypes.Created:
-                    MarkUpsert(e.FullPath, upsertTrees, upsertEntries, reconcileParents);
-                    MarkParent(e.FullPath, reconcileParents);
-                    break;
-                case WatcherChangeTypes.Changed:
-                    if (File.Exists(e.FullPath))
-                        touchEntries.Add(e.FullPath);
-                    else
-                        MarkParent(e.FullPath, reconcileParents);
-                    break;
-            }
+            var relativePath = SafeRelative(path);
+            while (!string.IsNullOrEmpty(relativePath) && _root.GetLoadedEntry(relativePath) is not IProjectFolder)
+                relativePath = Path.GetDirectoryName(relativePath);
+
+            if (relativePath == null) continue;
+            folders.Add(_root.GetLoadedEntry(relativePath) as IProjectFolder ?? _root);
         }
 
-        removeEntries.ExceptWith(upsertEntries);
-        removeTrees.ExceptWith(upsertTrees);
-
-        touchEntries.ExceptWith(removeEntries);
-        touchEntries.ExceptWith(removeTrees);
-
-        return new FsPlan(removeTrees, removeEntries, upsertTrees, upsertEntries, touchEntries, reconcileParents,
-            renames);
-    }
-
-    private async Task ApplyPlanAsync(FsPlan plan)
-    {
-        foreach (var rename in plan.Renames)
-            await HandleRenameForOpenFileAsync(rename.OldPath, rename.NewPath);
-
-        foreach (var path in plan.TouchEntries.Concat(plan.UpsertEntries))
-            await HandleFileTouchAsync(path);
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            foreach (var tree in plan.RemoveTrees)
-                RemoveLoadedTree(tree);
-
-            foreach (var entry in plan.RemoveEntries)
-                RemoveLoadedEntry(entry);
-        });
-
-        foreach (var tree in plan.UpsertTrees)
-            await UpsertPathAsync(tree);
-
-        foreach (var entry in plan.UpsertEntries)
-            await UpsertPathAsync(entry);
-
-        foreach (var parent in plan.ReconcileParents)
-            await ReconcileFolderAsync(parent);
+        return folders;
     }
 
     private async Task HandleFileTouchAsync(string path)
@@ -230,222 +198,57 @@ public class ProjectWatchInstance : IDisposable
             var openTab = _mainDockService.OpenFiles
                 .FirstOrDefault(x => x.Key.EqualPaths(path));
 
-            if (openTab.Value != null && File.Exists(path))
-            {
-                var lastWriteTime = File.GetLastWriteTime(path);
-                if (lastWriteTime > openTab.Value.LastSaveTime)
-                    await Dispatcher.UIThread.InvokeAsync(openTab.Value.InitializeContent);
-            }
-
-            var relativePath = SafeRelative(path);
-            if (relativePath != null && _root.GetLoadedEntry(relativePath) is IProjectRootWithFile project)
-            {
-                if (File.Exists(project.ProjectFilePath))
-                {
-                    var lastWrite = File.GetLastWriteTime(project.FullPath);
-                    if (lastWrite > project.LastSaveTime)
-                    {
-                        await Dispatcher.UIThread.InvokeAsync(() =>
-                            _projectExplorerService.ReloadProjectAsync(project));
-                    }
-                }
-            }
-
-            if (_root.ProjectPath.EqualPaths(path) && !File.Exists(path))
-                await Dispatcher.UIThread.InvokeAsync(() => _root.LoadingFailed = true);
-        }
-        catch
-        {
-        }
-    }
-
-    private async Task HandleRenameForOpenFileAsync(string oldPath, string newPath)
-    {
-        try
-        {
-            var openTab = _mainDockService.OpenFiles
-                .FirstOrDefault(x => x.Key.EqualPaths(oldPath));
-
-            if (openTab.Value == null) return;
-            if (!File.Exists(newPath) && !Directory.Exists(newPath)) return;
-
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                _mainDockService.OpenFiles.Remove(openTab.Key);
-                _mainDockService.OpenFiles[newPath] = openTab.Value;
-                openTab.Value.FullPath = newPath;
+            if (openTab.Value != null && File.Exists(path) &&
+                File.GetLastWriteTime(path) > openTab.Value.LastSaveTime)
                 openTab.Value.InitializeContent();
-            });
+
+            if (_root is IProjectRootWithFile project && project.ProjectFilePath.EqualPaths(path) &&
+                File.Exists(path) && File.GetLastWriteTime(path) > project.LastSaveTime)
+                await _projectExplorerService.ReloadProjectAsync(project);
         }
-        catch
+        catch (Exception e)
         {
-        }
-    }
-
-    private void RemoveLoadedEntry(string fullPath)
-    {
-        var relativePath = SafeRelative(fullPath);
-        if (relativePath == null || string.IsNullOrEmpty(relativePath)) return;
-
-        var entry = _root.GetLoadedEntry(relativePath);
-        entry?.TopFolder?.Remove(entry);
-    }
-
-    private void RemoveLoadedTree(string fullPath)
-    {
-        RemoveLoadedEntry(fullPath);
-    }
-
-    private async Task UpsertPathAsync(string fullPath)
-    {
-        var relativePath = SafeRelative(fullPath);
-        if (relativePath == null) return;
-        if (!_root.IsPathIncluded(relativePath)) return;
-
-        if (_root.GetLoadedEntry(relativePath) != null) return;
-        if (!File.Exists(fullPath) && !Directory.Exists(fullPath)) return;
-
-        FileAttributes attributes;
-        try
-        {
-            attributes = File.GetAttributes(fullPath);
-        }
-        catch
-        {
-            return;
-        }
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            EnsureParentChain(relativePath);
-
-            var parentRel = Path.GetDirectoryName(relativePath);
-            var parentFolder = string.IsNullOrWhiteSpace(parentRel)
-                ? _root as IProjectFolder
-                : _root.GetLoadedEntry(parentRel) as IProjectFolder;
-
-            if (parentFolder == null) return;
-
-            parentFolder.IsExpanded = true;
-
-            if (attributes.HasFlag(FileAttributes.Directory))
-                _root.AddFolder(relativePath);
-            else
-                _root.AddFile(relativePath);
-        });
-    }
-
-    private void EnsureParentChain(string relativePath)
-    {
-        var parentRel = Path.GetDirectoryName(relativePath);
-        if (string.IsNullOrWhiteSpace(parentRel)) return;
-
-        var stack = new Stack<string>();
-        var current = parentRel;
-
-        while (!string.IsNullOrWhiteSpace(current) && _root.GetLoadedEntry(current) is not IProjectFolder)
-        {
-            stack.Push(current);
-            current = Path.GetDirectoryName(current);
-        }
-
-        while (stack.Count > 0)
-        {
-            var folderRel = stack.Pop();
-            var fullFolderPath = Path.Combine(_root.RootFolderPath, folderRel);
-            if (!Directory.Exists(fullFolderPath)) continue;
-            _root.AddFolder(folderRel);
+            _logger.Error(e.Message, e);
         }
     }
 
-    private async Task ReconcileFolderAsync(string fullParentPath)
+    // Also moves the tabs of files inside a renamed folder
+    private void HandleRenameForOpenFiles(string oldPath, string newPath)
     {
-        var parentRel = SafeRelative(fullParentPath);
-        if (parentRel == null) return;
+        if (!Path.Exists(newPath)) return;
 
-        if (_root.GetLoadedEntry(parentRel) is not IProjectFolder parentEntry || !parentEntry.IsExpanded) return;
+        var folderPrefix = oldPath + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
-        string[] diskDirs;
-        string[] diskFiles;
-        try
+        foreach (var document in _mainDockService.OpenFiles.Values.ToArray())
         {
-            if (!Directory.Exists(fullParentPath)) return;
-            diskDirs = Directory.GetDirectories(fullParentPath);
-            diskFiles = Directory.GetFiles(fullParentPath);
+            var path = document.FullPath;
+            string newDocumentPath;
+
+            if (path.EqualPaths(oldPath)) newDocumentPath = newPath;
+            else if (path.StartsWith(folderPrefix, comparison))
+                newDocumentPath = Path.Combine(newPath, path[folderPrefix.Length..]);
+            else continue;
+
+            if (!File.Exists(newDocumentPath)) continue;
+
+            _mainDockService.UnregisterOpenFile(path);
+            _mainDockService.RegisterOpenFile(newDocumentPath, document);
+            document.FullPath = newDocumentPath;
+            document.InitializeContent();
         }
-        catch
-        {
-            return;
-        }
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var children = parentEntry.Children?.OfType<IProjectEntry>().ToList() ?? [];
-
-            foreach (var child in children)
-            {
-                var childFull = Path.Combine(_root.RootFolderPath, child.RelativePath);
-                if (!File.Exists(childFull) && !Directory.Exists(childFull))
-                    parentEntry.Remove(child);
-            }
-
-            foreach (var dir in diskDirs)
-            {
-                var rel = SafeRelative(dir);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
-                    _root.AddFolder(rel);
-            }
-
-            foreach (var file in diskFiles)
-            {
-                var rel = SafeRelative(file);
-                if (rel == null || !_root.IsPathIncluded(rel)) continue;
-                if (_root.GetLoadedEntry(rel) == null)
-                    _root.AddFile(rel);
-            }
-        });
-    }
-
-    private Task FullResyncAsync()
-    {
-        return ReconcileFolderAsync(_root.RootFolderPath);
-    }
-
-    private void MarkParent(string fullPath, HashSet<string> parents)
-    {
-        var dir = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrWhiteSpace(dir)) parents.Add(dir);
-    }
-
-    private void MarkRemoval(string fullPath, HashSet<string> removeTrees, HashSet<string> removeEntries)
-    {
-        var relativePath = SafeRelative(fullPath);
-        if (relativePath == null) return;
-
-        var loaded = _root.GetLoadedEntry(relativePath);
-        if (loaded is IProjectFolder) removeTrees.Add(fullPath);
-        else removeEntries.Add(fullPath);
-    }
-
-    private void MarkUpsert(string fullPath, HashSet<string> upsertTrees, HashSet<string> upsertEntries,
-        HashSet<string> reconcileParents)
-    {
-        if (Directory.Exists(fullPath))
-            upsertTrees.Add(fullPath);
-        else if (File.Exists(fullPath))
-            upsertEntries.Add(fullPath);
-        else
-            MarkParent(fullPath, reconcileParents);
     }
 
     private string? SafeRelative(string fullPath)
     {
         try
         {
-            if (!fullPath.StartsWith(_root.RootFolderPath, StringComparison.OrdinalIgnoreCase))
-                return null;
-            return Path.GetRelativePath(_root.RootFolderPath, fullPath);
+            var relativePath = Path.GetRelativePath(_root.RootFolderPath, fullPath);
+            if (relativePath == ".") return string.Empty;
+            return relativePath == ".." || relativePath.StartsWith(".." + Path.DirectorySeparatorChar) ||
+                   Path.IsPathRooted(relativePath)
+                ? null
+                : relativePath;
         }
         catch
         {
@@ -453,28 +256,8 @@ public class ProjectWatchInstance : IDisposable
         }
     }
 
-    private bool IsHiddenPath(string fullPath)
+    private bool IsIgnored(string fullPath)
     {
-        var relative = SafeRelative(fullPath);
-        if (string.IsNullOrWhiteSpace(relative)) return false;
-
-        var segments = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        foreach (var segment in segments)
-            if (segment.StartsWith('.'))
-                return true;
-
-        return false;
+        return SafeRelative(fullPath) is not { } relativePath || HiddenFiles.IsIgnoredPath(relativePath);
     }
-
-    private sealed record FsPlan(
-        HashSet<string> RemoveTrees,
-        HashSet<string> RemoveEntries,
-        HashSet<string> UpsertTrees,
-        HashSet<string> UpsertEntries,
-        HashSet<string> TouchEntries,
-        HashSet<string> ReconcileParents,
-        List<RenameChange> Renames
-    );
-
-    private sealed record RenameChange(string OldPath, string NewPath);
 }

@@ -6,17 +6,19 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.ReactiveUI;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using DynamicData.Binding;
 using OneWare.Output.ViewModels;
+using OneWare.Essentials.Helpers;
+using OneWare.Essentials.Extensions;
 
 namespace OneWare.Output.Views;
 
 public abstract class OutputBaseView : UserControl
 {
     private bool _isAttached;
+    private bool _isColorUpdateQueued;
     private TextEditor? _output;
     private bool _stopScroll;
 
@@ -78,13 +80,13 @@ public abstract class OutputBaseView : UserControl
     {
         _viewModel!.WhenValueChanged(x => x.AutoScroll)
             .Throttle(TimeSpan.FromMilliseconds(20))
-            .ObserveOn(AvaloniaScheduler.Instance)
+            .ObserveOn(UiScheduler.Instance)
             .Subscribe(_ => ScrollToEnd())
             .DisposeWith(_subscriptions);
 
         _viewModel!.OutputDocument.WhenValueChanged(x => x.LineCount)
             .Throttle(TimeSpan.FromMilliseconds(20))
-            .ObserveOn(AvaloniaScheduler.Instance)
+            .ObserveOn(UiScheduler.Instance)
             .Subscribe(_ =>
             {
                 UpdateLineColors();
@@ -100,7 +102,15 @@ public abstract class OutputBaseView : UserControl
 
     private void OnLineContextsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        Dispatcher.UIThread.Post(UpdateLineColors, DispatcherPriority.Background);
+        // A build adds thousands of lines at once, one redraw is enough for them
+        if (_isColorUpdateQueued) return;
+        _isColorUpdateQueued = true;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _isColorUpdateQueued = false;
+            UpdateLineColors();
+        }, DispatcherPriority.Background);
     }
 
     private void UpdateLineColors()
@@ -110,17 +120,8 @@ public abstract class OutputBaseView : UserControl
 
         var transformers = _output.TextArea.TextView.LineTransformers;
 
-        // Remove old colorizers safely
-        for (var i = transformers.Count - 1; i >= 0; i--)
-            if (transformers[i] is LineColorizer)
-                transformers.RemoveAt(i);
-
-        // Apply current line colors
-        for (var i = 0; i < _viewModel.LineContexts.Count; i++)
-        {
-            var ctx = _viewModel.LineContexts[i];
-            if (ctx.LineColor != null) transformers.Add(new LineColorizer(i + 1, ctx.LineColor));
-        }
+        if (!transformers.OfType<LineContextColorizer>().Any())
+            transformers.Add(new LineContextColorizer(_viewModel.LineContexts));
 
         _output.TextArea.TextView.Redraw();
     }
@@ -145,6 +146,7 @@ public abstract class OutputBaseView : UserControl
 
     private void Cleanup()
     {
+        RemoveHandler(PointerMovedEvent, OnPointerMoved);
         _subscriptions.Dispose();
         _subscriptions = new CompositeDisposable();
 

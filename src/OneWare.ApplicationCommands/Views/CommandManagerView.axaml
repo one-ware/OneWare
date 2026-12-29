@@ -14,7 +14,7 @@
                          PrefWidth="500" SizeToContent="Height"
                          ShowTitle="False" Title="Application Commands"
                          Name="CommandManagerViewView"
-                         SystemDecorations="{OnPlatform BorderOnly, Windows=None}"
+                         WindowDecorations="{OnPlatform BorderOnly, Windows=None}"
                          ExtendClientAreaToDecorationsHint="False"
                          CanResize="False"
                          WindowStartupLocation="CenterOwner"
@@ -24,6 +24,19 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderLowBrush}" />
             <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusSmall}" />
+        </Style>
+        <Style Selector="Border#Results">
+            <Setter Property="Background" Value="{DynamicResource ThemeControlLowBrush}" />
+        </Style>
+        <!-- The border and background come from the popup of the main window -->
+        <Style Selector="Border.command-palette Border#WindowBorder">
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector=":is(Window).glass Border.command-palette Border#Results">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector=":is(Window).glass Border.command-palette ListBox#ItemList">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
     </controls:FlexibleWindow.Styles>
     <Interaction.Behaviors>
@@ -57,7 +70,7 @@
                                          Classes="bare"
                                          Text="{Binding SearchText}"
                                          Padding="7 0"
-                                         Watermark="Find..." VerticalContentAlignment="Center">
+                                         PlaceholderText="Find..." VerticalContentAlignment="Center">
                                     <TextBox.InnerLeftContent>
                                         <PathIcon Classes="small muted" Margin="0 0 6 0"
                                                   Data="{StaticResource Icon.Search}" />
@@ -69,7 +82,7 @@
                                 </TextBox>
                             </DockPanel>
 
-                            <Border Background="{DynamicResource ThemeControlLowBrush}"
+                            <Border Name="Results"
                                     BorderThickness="0"
                                     CornerRadius="{x:Static helpers:PlatformHelper.WindowsCornerRadiusBottom}">
                                 <ListBox BorderThickness="0 1 0 0"

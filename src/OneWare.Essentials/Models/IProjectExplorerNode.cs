@@ -26,6 +26,11 @@ public interface IProjectExplorerNode : INotifyPropertyChanged
     public float TextOpacity { get; set; }
 
     /// <summary>
+    ///     Hidden files and folders are drawn dimmed
+    /// </summary>
+    public bool IsHidden => false;
+
+    /// <summary>
     ///     Pills shown after the header (e.g. "Top", "Testbench")
     /// </summary>
     public IReadOnlyList<ProjectExplorerTag> Tags => [];

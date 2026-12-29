@@ -26,10 +26,9 @@
     <File Path="build/props/Avalonia.Controls.DataGrid.props" />
     <File Path="build/props/Avalonia.Controls.TreeDataGrid.props" />
     <File Path="build/props/Avalonia.Desktop.props" />
-    <File Path="build/props/Avalonia.Diagnostics.props" />
+    <File Path="build/props/AvaloniaUI.DiagnosticsSupport.props" />
     <File Path="build/props/Avalonia.Fonts.Inter.props" />
     <File Path="build/props/Avalonia.props" />
-    <File Path="build/props/ReactiveUI.Avalonia.props" />
     <File Path="build/props/Avalonia.Themes.Simple.props" />
     <File Path="build/props/AvaloniaEdit.props" />
     <File Path="build/props/AvaloniaEdit.TextMate.props" />
@@ -57,8 +56,8 @@
     <File Path="build\props\Microsoft.Extensions.Logging.props" />
     <File Path="build\props\Microsoft.ML.OnnxRuntime.props" />
     <File Path="build\props\Microsoft.ML.OnnxRuntime.Managed.props" />
-    <File Path="build\props\OpenCvSharp4.props" />
-    <File Path="build\props\OpenCvSharp4.runtime.props" />
+    <File Path="build\props\OpenCvSharp5.props" />
+    <File Path="build\props\OpenCvSharp5.runtime.props" />
     <File Path="build\props\DiffPlex.props" />
     <File Path="build\props\LiveChartsCore.SkiaSharpView.Avalonia.props" />
   </Folder>
@@ -138,9 +137,11 @@
     <Project Path="tests/OneWare.ApplicationCommands.UnitTests/OneWare.ApplicationCommands.UnitTests.csproj" />
     <Project Path="tests/OneWare.Chat.UnitTests/OneWare.Chat.UnitTests.csproj" />
     <Project Path="tests/OneWare.Copilot.UnitTests/OneWare.Copilot.UnitTests.csproj" />
+    <Project Path="tests/OneWare.Core.UnitTests/OneWare.Core.UnitTests.csproj" />
     <Project Path="tests/OneWare.Debugger.UnitTests/OneWare.Debugger.UnitTests.csproj" />
     <Project Path="tests/OneWare.Dock.HeadlessTests/OneWare.Dock.HeadlessTests.csproj" />
     <Project Path="tests/OneWare.Essentials.UnitTests/OneWare.Essentials.UnitTests.csproj" />
+    <Project Path="tests/OneWare.MarkdownViewer.UnitTests/OneWare.MarkdownViewer.UnitTests.csproj" />
     <Project Path="tests/OneWare.PackageManager.UnitTests/OneWare.PackageManager.UnitTests.csproj" />
     <Project Path="tests/OneWare.ProjectExplorer.UnitTests/OneWare.ProjectExplorer.UnitTests.csproj" />
     <Project Path="tests/OneWare.Python.UnitTests/OneWare.Python.UnitTests.csproj" />
@@ -159,4 +160,5 @@
   </Folder>
   <Project Path="src/OneWare.Core/OneWare.Core.csproj" />
   <Project Path="src/OneWare.Essentials/OneWare.Essentials.csproj" />
+  <Project Path="src/OneWare.Plugin.Sdk/OneWare.Plugin.Sdk.csproj" />
 </Solution>

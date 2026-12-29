@@ -3,13 +3,13 @@
     <Import Project="..\..\build\props\OneWare.Module.props"/>
     <Import Project="..\..\build\props\Avalonia.Themes.Simple.props"/>
     <Import Project="..\..\build\props\Avalonia.Fonts.Inter.props"/>
-    <Import Project="..\..\build\props\Avalonia.Diagnostics.props"/>
+    <Import Project="..\..\build\props\AvaloniaUI.DiagnosticsSupport.props"/>
     <Import Project="..\..\build\props\RestSharp.props"/>
     <Import Project="..\..\build\props\Devlooped.CredentialManager.props"/>
     <Import Project="..\..\build\props\SharpCompress.props"/>
     <Import Project="..\..\build\props\Markdown.Avalonia.props"/>
     <Import Project="..\..\build\props\Microsoft.ML.OnnxRuntime.props"/>
-    <Import Project="..\..\build\props\OpenCvSharp4.runtime.props"/>
+    <Import Project="..\..\build\props\OpenCvSharp5.runtime.props"/>
     <Import Project="..\..\build\props\Microsoft.Extensions.DependencyInjection.props"/>
     <Import Project="..\..\build\props\Microsoft.Extensions.Logging.props"/>
     
@@ -19,13 +19,14 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="OneWare.Studio.Desktop.UnitTests"/>
+        <InternalsVisibleTo Include="OneWare.Core.UnitTests"/>
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Serilog" Version="4.4.0"/>
-        <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0"/>
-        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
-        <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>
+        <PackageReference Include="Serilog" Version="4.4.2"/>
+        <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1"/>
+        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2"/>
+        <PackageReference Include="Serilog.Sinks.File" Version="8.0.0"/>
     </ItemGroup>
 
     <ItemGroup>

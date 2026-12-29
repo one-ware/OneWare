@@ -3,7 +3,6 @@ using System.Reactive.Linq;
 using System.Runtime.Serialization;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
-using Avalonia.ReactiveUI;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -13,7 +12,11 @@ using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
 using OneWare.SearchList.Helpers;
 using OneWare.SearchList.Models;
-using ReactiveUI;
+using OneWare.Essentials.Helpers;
+using DynamicData.Binding;
+using AvaloniaEdit.Document;
+using Microsoft.Extensions.Logging;
+using OneWare.Essentials.Extensions;
 
 namespace OneWare.SearchList.ViewModels;
 
@@ -25,6 +28,7 @@ public partial class SearchListViewModel : ExtendedTool
     private readonly IMainDockService _mainDockService;
     private readonly IProjectExplorerService _projectExplorerService;
 
+    private (string, bool, bool, bool, int)? _completedSearch;
     private CancellationTokenSource? _lastCancellationToken;
 
     public SearchListViewModel(IMainDockService mainDockService, IProjectExplorerService projectExplorerService) :
@@ -36,10 +40,11 @@ public partial class SearchListViewModel : ExtendedTool
         Title = "Find in files";
         Id = "Search";
 
-        this.WhenAnyValue(x => x.SearchString)
+        this.WhenAnyPropertyChanged(nameof(SearchString), nameof(CaseSensitive), nameof(WholeWord), nameof(UseRegex),
+                nameof(SearchListFilterMode))
             .Throttle(TimeSpan.FromMilliseconds(50))
-            .ObserveOn(AvaloniaScheduler.Instance)
-            .Subscribe(Search);
+            .ObserveOn(UiScheduler.Instance)
+            .Subscribe(_ => Search());
     }
 
     public string SearchString
@@ -113,16 +118,18 @@ public partial class SearchListViewModel : ExtendedTool
         set => SetProperty(ref field, value);
     } = 1;
 
-    private void Search(string searchText)
+    // Everything the shown results depend on
+    private (string, bool, bool, bool, int) SearchKey =>
+        (SearchString, CaseSensitive, WholeWord, UseRegex, SearchListFilterMode);
+
+    private void Search()
     {
         Items.Clear();
+        _completedSearch = null;
         _lastCancellationToken?.Cancel();
-        if (searchText.Length < 3)
-        {
-            IsLoading = false;
-            return;
-        }
-        _ = SearchAsync(searchText);
+        IsLoading = false;
+        if (SearchString.Length < 3) return;
+        _ = SearchAsync(SearchString);
     }
 
     private async Task SearchAsync(string searchText)
@@ -133,13 +140,14 @@ public partial class SearchListViewModel : ExtendedTool
         IsLoading = true;
         _lastCancellationToken = new CancellationTokenSource();
         var token = _lastCancellationToken.Token;
+        var key = SearchKey;
 
         try
         {
             switch (SearchListFilterMode)
             {
                 case 0:
-                    foreach (var project in _projectExplorerService.Projects)
+                    foreach (var project in _projectExplorerService.Projects.ToArray())
                     {
                         await SearchProjectFilesAsync(project, regex, token);
                         if (token.IsCancellationRequested) return;
@@ -149,16 +157,24 @@ public partial class SearchListViewModel : ExtendedTool
                     await SearchProjectFilesAsync(_projectExplorerService.ActiveProject, regex, token);
                     break;
                 case 2 when _mainDockService.CurrentDocument is IEditor editor:
-                    Items.AddRange(await FindAllIndexesAsync(editor.FullPath, null, regex, token));
+                    var results = await FindAllIndexesAsync(editor.FullPath, null, regex, token);
+                    if (!token.IsCancellationRequested) Items.AddRange(results);
                     break;
             }
+
+            if (!token.IsCancellationRequested) _completedSearch = key;
         }
         catch (OperationCanceledException)
         {
         }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>().Error($"Search failed: {e.Message}", e);
+        }
         finally
         {
-            IsLoading = false;
+            // A newer search may be running already
+            if (!token.IsCancellationRequested) IsLoading = false;
         }
     }
 
@@ -166,14 +182,19 @@ public partial class SearchListViewModel : ExtendedTool
     {
         if (cancel.IsCancellationRequested) return;
 
-        foreach (var relativePath in folder.GetFiles("*", true))
+        var includeHidden = folder.Root.ShowHiddenFiles;
+        var files = await Task.Run(() => folder.GetFiles("*", true, includeHidden)
+            .Select(x => Path.Combine(folder.FullPath, x))
+            .TakeWhile(_ => !cancel.IsCancellationRequested)
+            .ToArray(), cancel);
+
+        foreach (var fullPath in files)
         {
+            if (await Task.Run(() => IsTooLarge(fullPath) || IsBinaryFile(fullPath), cancel)) continue;
+
+            var results = await FindAllIndexesAsync(fullPath, folder.Root, regex, cancel);
             if (cancel.IsCancellationRequested) return;
-
-            var fullPath = Path.Combine(folder.FullPath, relativePath);
-
-            if (!IsBinaryFile(fullPath) && !IsTooLarge(fullPath))
-                Items.AddRange(await FindAllIndexesAsync(fullPath, folder.Root, regex, cancel));
+            if (results.Count > 0) Items.AddRange(results);
         }
     }
 
@@ -260,12 +281,33 @@ public partial class SearchListViewModel : ExtendedTool
         return false;
     }
 
-    private static async Task<IList<SearchResultModel>> FindAllIndexesAsync(string fullPath, IProjectRoot? root,
+    /// <summary>
+    ///     The editor that shows the file. Its text counts instead of the one on disk, because it may have unsaved
+    ///     changes.
+    /// </summary>
+    private IEditor? GetOpenEditor(string fullPath)
+    {
+        return _mainDockService.OpenFiles.Values.OfType<IEditor>().FirstOrDefault(x =>
+            x is { IsLoading: false, LoadingFailed: false } && x.FullPath.EqualPaths(fullPath));
+    }
+
+    private async Task<IList<SearchResultModel>> FindAllIndexesAsync(string fullPath, IProjectRoot? root,
         Regex regex, CancellationToken cancellationToken)
     {
         if (!File.Exists(fullPath)) return new List<SearchResultModel>();
 
-        var text = await File.ReadAllTextAsync(fullPath, cancellationToken);
+        string text;
+        try
+        {
+            text = GetOpenEditor(fullPath)?.CurrentDocument.Text ??
+                   (await TextFile.ReadAsync(fullPath, cancellationToken)).Text;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Locked or deleted in the meantime, the other files can still be searched
+            return new List<SearchResultModel>();
+        }
+
         return await Task.Run(() => SearchReplaceHelper.FindMatches(text, regex, cancellationToken)
             .Select(m => new SearchResultModel(m.Line.Trim(), m.Left, m.Match, m.Right, regex.ToString(),
                 root, fullPath, m.LineNumber, m.StartOffset, m.Length))
@@ -293,14 +335,55 @@ public partial class SearchListViewModel : ExtendedTool
         if (IsBinaryFile(result.FilePath) || IsTooLarge(result.FilePath)) return;
         if (BuildSearchRegex(SearchString) is not { } regex) return;
 
-        var text = await File.ReadAllTextAsync(result.FilePath);
-        var newText = SearchReplaceHelper.ReplaceAt(text, regex, result.StartOffset,
-            result.EndOffset - result.StartOffset, ReplaceString ?? string.Empty, UseRegex);
+        var replacement = ReplaceString ?? string.Empty;
+        var useRegex = UseRegex;
 
         // null means the file changed since the search, so refresh the results instead of replacing stale offsets
-        if (newText != null)
-            await File.WriteAllTextAsync(result.FilePath, newText);
-        Search(SearchString);
+        await ReplaceInFileAsync(result.FilePath, text => SearchReplaceHelper.ReplaceAt(text, regex,
+            result.StartOffset, result.EndOffset - result.StartOffset, replacement, useRegex));
+        Search();
+    }
+
+    private async Task ReplaceInFileAsync(string path, Func<string, string?> replace)
+    {
+        try
+        {
+            if (GetOpenEditor(path) is { } editor)
+            {
+                if (editor.IsReadOnly) return;
+
+                var document = editor.CurrentDocument;
+                var oldText = document.Text;
+                if (replace(oldText) is not { } newText || newText == oldText) return;
+
+                var wasDirty = editor.IsDirty;
+                ReplaceChangedPart(document, oldText, newText);
+
+                // Do not save changes the user has not saved yet
+                if (!wasDirty) await editor.SaveAsync();
+                return;
+            }
+
+            var content = await TextFile.ReadAsync(path);
+            if (replace(content.Text) is { } replaced && replaced != content.Text)
+                await TextFile.WriteAsync(path, replaced, content.Encoding);
+        }
+        catch (Exception e)
+        {
+            ContainerLocator.Container.Resolve<ILogger>()
+                .Error($"Replacing in {Path.GetFileName(path)} failed: {e.Message}", e, true, true);
+        }
+    }
+
+    // One undo step that keeps the caret and the folding outside of the changed part
+    private static void ReplaceChangedPart(TextDocument document, string oldText, string newText)
+    {
+        var start = oldText.AsSpan().CommonPrefixLength(newText);
+        var end = 0;
+        var maxEnd = Math.Min(oldText.Length, newText.Length) - start;
+        while (end < maxEnd && oldText[^(end + 1)] == newText[^(end + 1)]) end++;
+
+        document.Replace(start, oldText.Length - start - end, newText.Substring(start, newText.Length - start - end));
     }
 
     [RelayCommand]
@@ -308,6 +391,8 @@ public partial class SearchListViewModel : ExtendedTool
     {
         if (string.IsNullOrWhiteSpace(SearchString)) return;
         if (Items.Count == 0) return;
+        // The list has to show exactly what will be replaced
+        if (_completedSearch != SearchKey) return;
         if (BuildSearchRegex(SearchString) is not { } regex) return;
 
         var files = Items
@@ -319,19 +404,17 @@ public partial class SearchListViewModel : ExtendedTool
         if (files.Count == 0) return;
 
         var replacement = ReplaceString ?? string.Empty;
+        var useRegex = UseRegex;
 
         foreach (var file in files)
         {
             if (file == null) continue;
             if (IsBinaryFile(file) || IsTooLarge(file)) continue;
 
-            var text = await File.ReadAllTextAsync(file);
-            var replaced = SearchReplaceHelper.ReplaceAll(text, regex, replacement, UseRegex);
-            if (text != replaced)
-                await File.WriteAllTextAsync(file, replaced);
+            await ReplaceInFileAsync(file, text => SearchReplaceHelper.ReplaceAll(text, regex, replacement, useRegex));
         }
 
-        Search(SearchString);
+        Search();
     }
 
     private async Task GoToSearchResultAsync(SearchResultModel resultModel)

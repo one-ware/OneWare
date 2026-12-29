@@ -1,4 +1,6 @@
 ﻿using System.Reactive.Disposables;
+using Avalonia.Media.Imaging;
+using Avalonia.Input.Platform;
 using System.Reactive.Linq;
 using System.Text;
 using Avalonia;
@@ -13,6 +15,7 @@ using OneWare.Chat.ViewModels;
 using OneWare.Chat.ViewModels.ChatMessages;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
+using OneWare.Essentials.Extensions;
 
 namespace OneWare.Chat.Views;
 
@@ -33,10 +36,10 @@ public partial class ChatView : UserControl
         {
             // Typing ends prompt history navigation; the text the history put in does not.
             if (!string.Equals(text, _historyText, StringComparison.Ordinal)) _chatViewModel?.PromptHistory.Reset();
-            UpdateMentionPopup();
+            UpdateSuggestions();
         });
-        CommandBox.GetObservable(TextBox.CaretIndexProperty).Subscribe(_ => UpdateMentionPopup());
-        MentionList.Tapped += (_, _) => AcceptMention();
+        CommandBox.GetObservable(TextBox.CaretIndexProperty).Subscribe(_ => UpdateSuggestions());
+        SuggestionList.Tapped += (_, _) => AcceptSuggestion();
 
         ScrollViewer.ScrollChanged += OnMessagesScrollChanged;
 
@@ -180,7 +183,7 @@ public partial class ChatView : UserControl
 
     private void OnCommandBoxKeyDown(object? sender, KeyEventArgs e)
     {
-        if (MentionPopup.IsOpen && HandleMentionKey(e)) return;
+        if (SuggestionPopup.IsOpen && HandleSuggestionKey(e)) return;
         if (HandleHistoryKey(e)) return;
 
         if (e.Key is not (Key.Enter or Key.Return or Key.V)) return;
@@ -250,19 +253,30 @@ public partial class ChatView : UserControl
     {
         try
         {
-            var formats = await clipboard.GetFormatsAsync();
+            using var data = await clipboard.TryGetDataAsync();
+            if (data == null) return false;
 
-            var imageFormat = formats.FirstOrDefault(f =>
-                string.Equals(f, "PNG", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(f, "image/png", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(f, "image/jpeg", StringComparison.OrdinalIgnoreCase));
+            var imageFormat = data.Formats.FirstOrDefault(f =>
+                string.Equals(f.Identifier, "PNG", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(f.Identifier, "image/png", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(f.Identifier, "image/jpeg", StringComparison.OrdinalIgnoreCase));
 
             if (imageFormat == null) return false;
 
-            var raw = await clipboard.GetDataAsync(imageFormat);
-            if (raw is not byte[] { Length: > 0 } bytes) return false;
+            byte[]? bytes = null;
+            foreach (var item in data.Items)
+            {
+                if (!item.Formats.Contains(imageFormat)) continue;
+                if (await item.TryGetRawAsync(imageFormat) is byte[] { Length: > 0 } raw)
+                {
+                    bytes = raw;
+                    break;
+                }
+            }
 
-            var isJpeg = imageFormat.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase);
+            if (bytes == null) return false;
+
+            var isJpeg = imageFormat.Identifier.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase);
             return chatService.TryAddImageAttachment(bytes, isJpeg ? "image/jpeg" : "image/png",
                 isJpeg ? "image.jpg" : "image.png");
         }
@@ -287,7 +301,7 @@ public partial class ChatView : UserControl
             if (bitmap == null) return false;
 
             using var stream = new MemoryStream();
-            bitmap.Save(stream);
+            bitmap.Save(stream, PngBitmapEncoderOptions.Default);
             if (stream.Length == 0) return false;
 
             return chatService.TryAddImageAttachment(stream.ToArray(), "image/png", "image.png");
@@ -305,7 +319,7 @@ public partial class ChatView : UserControl
 
         try
         {
-            var text = await clipboard.GetTextAsync();
+            var text = await clipboard.TryGetTextAsync();
             if (string.IsNullOrEmpty(text)) return;
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -408,136 +422,203 @@ public partial class ChatView : UserControl
         return builder.ToString();
     }
 
-    // ── @mentions ─────────────────────────────────────────────────────────────
+    // ── Suggestions: @mentions and /commands ──────────────────────────────────
 
-    private IChatServiceWithMentions? _mentionService;
-    private IReadOnlyList<ChatMentionCandidate> _mentionCandidates = [];
-    private CancellationTokenSource? _mentionCts;
-
-    // Position of the "@" the suggestions are for, and of one the user dismissed or completed.
+    // What the loaded suggestions are for: the service, "@" or "/", and for "@" its position.
+    private IChatService? _suggestionService;
+    private char _suggestionTrigger;
     private int _mentionStart = -1;
-    private int _dismissedMentionStart = -1;
+    private IReadOnlyList<ChatMentionCandidate> _mentionCandidates = [];
+    private IReadOnlyList<ChatCommandInfo> _commands = [];
+    private CancellationTokenSource? _suggestionCts;
 
-    private IChatServiceWithMentions? MentionService =>
-        (DataContext as ChatViewModel)?.ComposerSession?.Service as IChatServiceWithMentions;
+    // Start of the text the user dismissed or completed the suggestions for.
+    private int _dismissedSuggestionStart = -1;
 
-    private void UpdateMentionPopup()
+    private IChatService? ComposerService => (DataContext as ChatViewModel)?.ComposerSession?.Service;
+
+    private void UpdateSuggestions()
     {
-        var service = MentionService;
-        if (service == null ||
-            !ChatMentionQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out var start, out var query))
+        var text = CommandBox.Text;
+        var caret = CommandBox.CaretIndex;
+        var service = ComposerService;
+
+        // A prompt from the history is complete, and Up and Down have to keep moving through the history.
+        var isRecalled = !string.IsNullOrEmpty(text) && string.Equals(text, _historyText, StringComparison.Ordinal);
+
+        if (!isRecalled && service is IChatServiceWithCommands commandService &&
+            ChatCommandQuery.TryFind(text, caret, out var command, out var start, out var query))
         {
-            _mentionStart = -1;
-            _dismissedMentionStart = -1;
-            MentionPopup.IsOpen = false;
+            if (_suggestionTrigger != '/' || !ReferenceEquals(service, _suggestionService))
+            {
+                // A new "/": ask the service once, then filter locally while the user types.
+                BeginSuggestions(service, '/');
+                _ = LoadCommandsAsync(commandService, _suggestionCts!);
+                return;
+            }
+
+            ShowSuggestions(start, () => ChatCommandQuery.Filter(_commands, command, query));
             return;
         }
 
-        if (start == _dismissedMentionStart)
+        if (service is IChatServiceWithMentions mentionService &&
+            ChatMentionQuery.TryFind(text, caret, out start, out query))
         {
-            MentionPopup.IsOpen = false;
+            if (_suggestionTrigger != '@' || start != _mentionStart || !ReferenceEquals(service, _suggestionService))
+            {
+                BeginSuggestions(service, '@');
+                _mentionStart = start;
+                _ = LoadMentionCandidatesAsync(mentionService, _suggestionCts!);
+                return;
+            }
+
+            ShowSuggestions(start, () => ChatMentionQuery.Filter(_mentionCandidates, query)
+                .Select(x => new ChatInputSuggestion(x.DisplayName, x.Description) { Mention = x })
+                .ToList());
             return;
         }
 
-        if (start != _mentionStart || !ReferenceEquals(service, _mentionService))
-        {
-            // A new "@": ask the service once, then filter locally while the user types.
-            _mentionStart = start;
-            _mentionService = service;
-            _mentionCandidates = [];
-            MentionPopup.IsOpen = false;
-            _ = LoadMentionCandidatesAsync(service);
-            return;
-        }
-
-        ShowMentions(query);
+        // Behind the first value of a command the loaded commands stay valid, e.g. when the user goes back.
+        if (string.IsNullOrEmpty(text) || text[0] != '/' || _suggestionTrigger != '/') _suggestionTrigger = default;
+        _dismissedSuggestionStart = -1;
+        SuggestionPopup.IsOpen = false;
     }
 
-    private async Task LoadMentionCandidatesAsync(IChatServiceWithMentions service)
+    private void BeginSuggestions(IChatService service, char trigger)
     {
-        _mentionCts?.Cancel();
-        var cts = _mentionCts = new CancellationTokenSource();
+        _suggestionCts?.Cancel();
+        _suggestionCts = new CancellationTokenSource();
+        _suggestionService = service;
+        _suggestionTrigger = trigger;
+        _mentionCandidates = [];
+        _commands = [];
+        SuggestionPopup.IsOpen = false;
+    }
 
-        IReadOnlyList<ChatMentionCandidate> candidates;
+    private async Task LoadCommandsAsync(IChatServiceWithCommands service, CancellationTokenSource cts)
+    {
         try
         {
-            candidates = await service.GetMentionCandidatesAsync(cts.Token);
+            var commands = await service.GetCommandsAsync(cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _commands = commands;
         }
         catch (OperationCanceledException)
         {
             return;
         }
 
-        if (cts.IsCancellationRequested || !ReferenceEquals(service, _mentionService)) return;
-
-        _mentionCandidates = candidates;
-        if (ChatMentionQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out var start, out var query) &&
-            start == _mentionStart && start != _dismissedMentionStart)
-            ShowMentions(query);
+        if (_suggestionTrigger == '/') UpdateSuggestions();
     }
 
-    private void ShowMentions(string query)
+    private async Task LoadMentionCandidatesAsync(IChatServiceWithMentions service, CancellationTokenSource cts)
     {
-        var matches = ChatMentionQuery.Filter(_mentionCandidates, query);
-        if (matches.Count == 0)
+        try
         {
-            MentionPopup.IsOpen = false;
+            var candidates = await service.GetMentionCandidatesAsync(cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _mentionCandidates = candidates;
+        }
+        catch (OperationCanceledException)
+        {
             return;
         }
 
-        MentionList.ItemsSource = matches;
-        MentionList.SelectedIndex = 0;
-        MentionPopup.IsOpen = true;
+        if (_suggestionTrigger == '@') UpdateSuggestions();
     }
 
-    private bool HandleMentionKey(KeyEventArgs e)
+    private void ShowSuggestions(int start, Func<List<ChatInputSuggestion>> getSuggestions)
+    {
+        if (start == _dismissedSuggestionStart)
+        {
+            SuggestionPopup.IsOpen = false;
+            return;
+        }
+
+        _dismissedSuggestionStart = -1;
+
+        var suggestions = getSuggestions();
+        if (suggestions.Count == 0)
+        {
+            SuggestionPopup.IsOpen = false;
+            return;
+        }
+
+        SuggestionList.ItemsSource = suggestions;
+        SuggestionList.SelectedIndex = 0;
+        SuggestionPopup.IsOpen = true;
+    }
+
+    private bool HandleSuggestionKey(KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.None) return false;
 
-        var count = MentionList.ItemCount;
+        var count = SuggestionList.ItemCount;
         switch (e.Key)
         {
             case Key.Down:
-                MentionList.SelectedIndex = (MentionList.SelectedIndex + 1) % count;
+                SuggestionList.SelectedIndex = (SuggestionList.SelectedIndex + 1) % count;
                 break;
             case Key.Up:
-                MentionList.SelectedIndex = (MentionList.SelectedIndex - 1 + count) % count;
+                SuggestionList.SelectedIndex = (SuggestionList.SelectedIndex - 1 + count) % count;
                 break;
+            case Key.Enter or Key.Return when IsSelectedCommandTyped():
+                // "/remote on" is typed completely: Enter sends it.
+                SuggestionPopup.IsOpen = false;
+                return false;
             case Key.Enter or Key.Return or Key.Tab:
-                AcceptMention();
+                AcceptSuggestion();
                 break;
             case Key.Escape:
-                _dismissedMentionStart = _mentionStart;
-                MentionPopup.IsOpen = false;
+                _dismissedSuggestionStart = FindSuggestionStart();
+                SuggestionPopup.IsOpen = false;
                 break;
             default:
                 return false;
         }
 
-        MentionList.ScrollIntoView(MentionList.SelectedIndex);
+        SuggestionList.ScrollIntoView(SuggestionList.SelectedIndex);
         e.Handled = true;
         return true;
     }
 
-    private void AcceptMention()
+    private int FindSuggestionStart()
     {
-        var service = MentionService;
+        int start;
+        if (_suggestionTrigger == '/')
+            ChatCommandQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out _, out start, out _);
+        else
+            ChatMentionQuery.TryFind(CommandBox.Text, CommandBox.CaretIndex, out start, out _);
+        return start;
+    }
+
+    private bool IsSelectedCommandTyped() =>
+        SuggestionList.SelectedItem is ChatInputSuggestion { CommandText: not null } suggestion &&
+        FindSuggestionStart() is >= 0 and var start &&
+        ChatCommandQuery.IsComplete(CommandBox.Text!, start, suggestion);
+
+    private void AcceptSuggestion()
+    {
+        var start = FindSuggestionStart();
+        SuggestionPopup.IsOpen = false;
+        if (start < 0 || SuggestionList.SelectedItem is not ChatInputSuggestion suggestion) return;
+
+        // Keep the list closed for this text: what is inserted can match other suggestions.
+        _dismissedSuggestionStart = start;
+
         var text = CommandBox.Text ?? string.Empty;
-        var caret = CommandBox.CaretIndex;
-        if (service == null || MentionList.SelectedItem is not ChatMentionCandidate candidate ||
-            !ChatMentionQuery.TryFind(text, caret, out var start, out _))
+        int newCaret;
+        if (suggestion.Mention is { } mention)
         {
-            MentionPopup.IsOpen = false;
-            return;
+            CommandBox.Text = ChatMentionQuery.Insert(text, start, CommandBox.CaretIndex, mention, out newCaret);
+            (ComposerService as IChatServiceWithMentions)?.AddMention(mention);
+        }
+        else
+        {
+            CommandBox.Text = ChatCommandQuery.Insert(text, start, suggestion, out newCaret);
         }
 
-        // Keep the list closed for this mention: the inserted name can match other candidates.
-        _dismissedMentionStart = start;
-        MentionPopup.IsOpen = false;
-
-        CommandBox.Text = ChatMentionQuery.Insert(text, start, caret, candidate, out var newCaret);
         CommandBox.CaretIndex = newCaret;
-        service.AddMention(candidate);
         CommandBox.Focus();
     }
 }

@@ -21,6 +21,11 @@ public enum MergeMode
 
 public class MergeService : IBackgroundRenderer
 {
+    private const string StartMarker = "<<<<<<<";
+    private const string BaseMarker = "|||||||";
+    private const string MiddleMarker = "=======";
+    private const string EndMarker = ">>>>>>>";
+
     private readonly TextEditor _textEditor;
 
     public IBrush BorderBrush = GetThemeBrush("ThemeBorderLowBrush");
@@ -82,7 +87,7 @@ public class MergeService : IBackgroundRenderer
 
                 _textEditor.TextArea.TextView.Redraw();
 
-                elementGenerator.Controls.Add(new Pair(merge.StartIndex + "<<<<<<< HEAD".Length, stack)!);
+                elementGenerator.Controls.Add(new Pair(textEditor.Document.GetLineByNumber(merge.StartLine).EndOffset, stack)!);
             }
         };
     }
@@ -159,58 +164,66 @@ public class MergeService : IBackgroundRenderer
 
     public static void Merge(TextDocument document, MergeEntry entry, MergeMode mode)
     {
-        document.BeginUpdate();
+        var currentEnd = entry.BaseLine ?? entry.MidLine;
+        var text = mode switch
+        {
+            MergeMode.KeepCurrent => GetLines(document, entry.StartLine + 1, currentEnd),
+            MergeMode.KeepIncoming => GetLines(document, entry.MidLine + 1, entry.EndLine),
+            _ => GetLines(document, entry.StartLine + 1, currentEnd) +
+                 GetLines(document, entry.MidLine + 1, entry.EndLine)
+        };
 
-        if (mode == MergeMode.KeepBoth)
-        {
-            document.Remove(entry.EndIndex - 2, document.GetLineByNumber(entry.EndLine).Length + 2);
-            document.Remove(entry.MidIndex - 2, document.GetLineByNumber(entry.MidLine).Length + 2);
-            document.Remove(entry.StartIndex - 2, document.GetLineByNumber(entry.StartLine).Length + 2);
-        }
-        else if (mode == MergeMode.KeepIncoming)
-        {
-            document.Remove(entry.EndIndex - 2, document.GetLineByNumber(entry.EndLine).Length + 2);
-            document.Remove(entry.StartIndex - 2,
-                entry.MidIndex - entry.StartIndex + document.GetLineByNumber(entry.MidLine).Length + 2);
-        }
-        else if (mode == MergeMode.KeepCurrent)
-        {
-            document.Remove(entry.MidIndex - 2,
-                entry.EndIndex - entry.MidIndex + document.GetLineByNumber(entry.EndLine).Length + 2);
-            document.Remove(entry.StartIndex - 2, document.GetLineByNumber(entry.StartLine).Length + 2);
-        }
+        var start = document.GetLineByNumber(entry.StartLine).Offset;
+        var endLine = document.GetLineByNumber(entry.EndLine);
+        document.Replace(start, endLine.Offset + endLine.TotalLength - start, text);
+    }
 
-        document.EndUpdate();
+    // Text of the lines including their line endings, without the end line
+    private static string GetLines(TextDocument document, int startLine, int endLine)
+    {
+        var start = document.GetLineByNumber(startLine).Offset;
+        return document.GetText(start, document.GetLineByNumber(endLine).Offset - start);
     }
 
     public static List<MergeEntry> GetMerges(TextDocument document)
     {
         var merges = new List<MergeEntry>();
+        if (document.IndexOf(StartMarker, 0, document.TextLength, StringComparison.Ordinal) < 0) return merges;
 
-        //Search for merging
-        var lastIndex = 0;
-        while (document.Text.IndexOf("<<<<<<< HEAD", lastIndex, StringComparison.Ordinal) is var sIndex &&
-               sIndex > 0 &&
-               document.Text.IndexOf("=======", sIndex, StringComparison.Ordinal) is var mIndex && mIndex > 0 &&
-               document.Text.IndexOf(">>>>>>>", mIndex, StringComparison.Ordinal) is var eIndex && eIndex > 0)
+        DocumentLine? start = null, middle = null, common = null;
+        foreach (var line in document.Lines)
         {
-            var sLine = document.GetLineByOffset(sIndex).LineNumber;
-            var mLine = document.GetLineByOffset(mIndex).LineNumber;
-            var eLine = document.GetLineByOffset(eIndex).LineNumber;
-
-            var merge = new MergeEntry(sIndex, sLine, mIndex, mLine, eIndex, eLine);
-            merges.Add(merge);
-
-            lastIndex = eIndex + 7;
+            if (IsMarker(document, line, StartMarker))
+            {
+                start = line;
+                middle = common = null;
+            }
+            else if (start != null && middle == null && IsMarker(document, line, BaseMarker)) common = line;
+            else if (start != null && middle == null && IsMarker(document, line, MiddleMarker)) middle = line;
+            else if (start != null && middle != null && IsMarker(document, line, EndMarker))
+            {
+                merges.Add(new MergeEntry(start.Offset, start.LineNumber, middle.Offset, middle.LineNumber,
+                    line.Offset, line.LineNumber, common?.LineNumber));
+                start = middle = common = null;
+            }
         }
 
         return merges;
+    }
+
+    // Git writes the markers at the start of a line, followed by a space and a name or by nothing
+    private static bool IsMarker(TextDocument document, DocumentLine line, string marker)
+    {
+        return line.Length >= marker.Length && document.GetCharAt(line.Offset) == marker[0] &&
+               document.GetText(line.Offset, marker.Length) == marker &&
+               (line.Length == marker.Length || document.GetCharAt(line.Offset + marker.Length) == ' ');
     }
 }
 
 public class MergeEntry
 {
-    public MergeEntry(int startIndex, int startLine, int midIndex, int midLine, int endIndex, int endLine)
+    public MergeEntry(int startIndex, int startLine, int midIndex, int midLine, int endIndex, int endLine,
+        int? baseLine = null)
     {
         StartIndex = startIndex;
         StartLine = startLine;
@@ -218,6 +231,7 @@ public class MergeEntry
         MidLine = midLine;
         EndIndex = endIndex;
         EndLine = endLine;
+        BaseLine = baseLine;
     }
 
     public int StartIndex { get; }
@@ -226,4 +240,7 @@ public class MergeEntry
     public int MidLine { get; }
     public int EndIndex { get; }
     public int EndLine { get; }
+
+    /// <summary>Line of the common version that Git adds with merge.conflictStyle diff3.</summary>
+    public int? BaseLine { get; }
 }

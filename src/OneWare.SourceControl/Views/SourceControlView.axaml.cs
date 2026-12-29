@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LibGit2Sharp;
+using OneWare.Essentials.Helpers;
 using OneWare.SourceControl.Models;
 using OneWare.SourceControl.ViewModels;
 
@@ -21,6 +22,8 @@ public partial class SourceControlView : UserControl
         ChangeListBox.DoubleTapped += OnChangeDoubleTap;
         StagedChangeListBox.DoubleTapped += OnStagedChangeDoubleTap;
         MergeChangeListBox.DoubleTapped += OnMergeChangeDoubleTap;
+
+        CommitMessageBox.AddHandler(KeyDownEvent, OnCommitMessageKeyDown, RoutingStrategies.Tunnel);
 
         GraphListBox.AddHandler(TappedEvent, OnGraphTapped, RoutingStrategies.Bubble, true);
         GraphListBox.AddHandler(KeyDownEvent, OnGraphKeyDown, RoutingStrategies.Bubble, true);
@@ -85,6 +88,14 @@ public partial class SourceControlView : UserControl
                 return;
             }
         }
+    }
+
+    private void OnCommitMessageKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not Key.Enter || !e.KeyModifiers.HasFlag(PlatformHelper.ControlKey) ||
+            DataContext is not SourceControlViewModel vm) return;
+        e.Handled = true;
+        if (vm.CommitChangesAsyncCommand.CanExecute(null)) vm.CommitChangesAsyncCommand.Execute(null);
     }
 
     private void OnGraphKeyDown(object? sender, KeyEventArgs e)

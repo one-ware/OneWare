@@ -5,47 +5,119 @@
              xmlns:viewModels="clr-namespace:OneWare.MarkdownViewer.ViewModels"
              xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
              xmlns:dockViews="clr-namespace:OneWare.Core.Views.DockViews;assembly=OneWare.Core"
+             xmlns:editing="clr-namespace:OneWare.MarkdownViewer.Editing"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="OneWare.MarkdownViewer.Views.MarkdownEditView"
              x:DataType="viewModels:MarkdownEditViewModel"
              Background="{DynamicResource ThemeControlLowBrush}">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="{Binding EditorColumnWidth}" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="{Binding PreviewColumnWidth}" />
-        </Grid.ColumnDefinitions>
-        <!-- Reuse the standard editor for full editing support -->
-        <dockViews:EditView Grid.Column="0" IsVisible="{Binding ShowEditor}" />
+    <DockPanel>
+        <Border Name="Toolbar" DockPanel.Dock="Top" Classes="editor-bar"
+                Container.Name="markdown-toolbar" Container.Sizing="Width">
+            <DockPanel LastChildFill="False">
+                <DockPanel.Styles>
+                    <!-- The layout switcher stays reachable in narrow documents -->
+                    <ContainerQuery Name="markdown-toolbar" Query="max-width:380">
+                        <Style Selector="StackPanel#ListTools">
+                            <Setter Property="IsVisible" Value="False" />
+                        </Style>
+                    </ContainerQuery>
+                    <ContainerQuery Name="markdown-toolbar" Query="max-width:260">
+                        <Style Selector="StackPanel#TextTools">
+                            <Setter Property="IsVisible" Value="False" />
+                        </Style>
+                    </ContainerQuery>
+                </DockPanel.Styles>
 
-        <GridSplitter Grid.Column="1" Width="5" ResizeDirection="Columns"
-                      Background="Transparent" BorderThickness="1 0 0 0"
-                      BorderBrush="{DynamicResource ThemeBorderLowBrush}"
-                      IsVisible="{Binding IsSplitterVisible}" />
+                <controls:SegmentedControl DockPanel.Dock="Right" Classes="icons" VerticalAlignment="Center"
+                                           SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}">
+                    <controls:SegmentedControlItem ToolTip.Tip="Editor only">
+                        <PathIcon Classes="small" Data="{StaticResource Icon.Edit}" />
+                    </controls:SegmentedControlItem>
+                    <controls:SegmentedControlItem ToolTip.Tip="Editor and preview">
+                        <PathIcon Classes="small" Data="{StaticResource Icon.SplitView}" />
+                    </controls:SegmentedControlItem>
+                    <controls:SegmentedControlItem ToolTip.Tip="Preview only">
+                        <PathIcon Classes="small" Data="{StaticResource Icon.Eye}" />
+                    </controls:SegmentedControlItem>
+                </controls:SegmentedControl>
+                <StackPanel DockPanel.Dock="Right" Classes="toolbar"
+                            IsVisible="{Binding IsSplitterVisible}">
+                    <ToggleButton Name="SyncScrollButton" Classes="icon" IsChecked="{Binding IsSyncScrollEnabled}"
+                                  ToolTip.Tip="Scroll editor and preview together">
+                        <PathIcon Classes="small" Data="{StaticResource Icon.SyncScroll}" />
+                    </ToggleButton>
+                    <Separator Margin="2 0 6 0" />
+                </StackPanel>
 
-        <controls:MarkdownViewer Grid.Column="2"
-                                 IsVisible="{Binding ShowPreview}"
-                                 SelectionEnabled="True"
-                                 VirtualizationEnabled="True"
-                                 LinkBasePath="{Binding FullPath}"
-                                 Margin="12,8"
-                                 Markdown="{Binding MarkdownText}" />
+                <Panel DockPanel.Dock="Left" IsVisible="{Binding ShowEditor}">
+                    <StackPanel Name="TextTools" Classes="toolbar">
+                        <Button Classes="icon" ToolTip.Tip="Heading (level 1 to 3)" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Heading}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Heading}" />
+                        </Button>
+                        <Button Name="BoldButton" Classes="icon" ToolTip.Tip="Bold" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Bold}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Bold}" />
+                        </Button>
+                        <Button Name="ItalicButton" Classes="icon" ToolTip.Tip="Italic" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Italic}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Italic}" />
+                        </Button>
+                        <Button Classes="icon" ToolTip.Tip="Code" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Code}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Code}" />
+                        </Button>
+                        <Button Classes="icon" ToolTip.Tip="Link" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Link}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Link}" />
+                        </Button>
+                    </StackPanel>
+                </Panel>
+                <Panel DockPanel.Dock="Left" IsVisible="{Binding ShowEditor}">
+                    <StackPanel Name="ListTools" Classes="toolbar">
+                        <Separator />
+                        <Button Classes="icon" ToolTip.Tip="Bullet list" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.BulletList}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.ListBulleted}" />
+                        </Button>
+                        <Button Classes="icon" ToolTip.Tip="Numbered list" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.NumberedList}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.ListNumbered}" />
+                        </Button>
+                        <Button Classes="icon" ToolTip.Tip="Task list" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.TaskList}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.ListTask}" />
+                        </Button>
+                        <Button Classes="icon" ToolTip.Tip="Quote" Command="{Binding FormatCommand}"
+                                CommandParameter="{x:Static editing:MarkdownFormat.Quote}">
+                            <PathIcon Classes="small" Data="{StaticResource Icon.Quote}" />
+                        </Button>
+                    </StackPanel>
+                </Panel>
+            </DockPanel>
+        </Border>
 
-        <!-- Floating layout switcher in the top-right corner, clear of the vertical scrollbar -->
-        <controls:SegmentedControl Grid.Column="0" Grid.ColumnSpan="3"
-                                   HorizontalAlignment="Right" VerticalAlignment="Top"
-                                   Margin="0,8,20,0"
-                                   SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}">
-            <controls:SegmentedControlItem ToolTip.Tip="Editor only">
-                <PathIcon Classes="small" Data="{StaticResource Icon.Edit}" />
-            </controls:SegmentedControlItem>
-            <controls:SegmentedControlItem ToolTip.Tip="Editor and preview">
-                <PathIcon Classes="small" Data="{StaticResource Icon.SplitView}" />
-            </controls:SegmentedControlItem>
-            <controls:SegmentedControlItem ToolTip.Tip="Preview only">
-                <PathIcon Classes="small" Data="{StaticResource Icon.Eye}" />
-            </controls:SegmentedControlItem>
-        </controls:SegmentedControl>
-    </Grid>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding EditorColumnWidth}" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="{Binding PreviewColumnWidth}" />
+            </Grid.ColumnDefinitions>
+            <!-- Reuse the standard editor for full editing support -->
+            <dockViews:EditView Name="EditorView" Grid.Column="0" IsVisible="{Binding ShowEditor}" />
+
+            <GridSplitter Grid.Column="1" Width="5" ResizeDirection="Columns"
+                          Background="Transparent" BorderThickness="1 0 0 0"
+                          BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                          IsVisible="{Binding IsSplitterVisible}" />
+
+            <controls:MarkdownViewer Name="Preview" Classes="article" Grid.Column="2"
+                                     IsVisible="{Binding ShowPreview}"
+                                     SelectionEnabled="True"
+                                     VirtualizationEnabled="True"
+                                     VirtualizationCacheLength="1"
+                                     LinkBasePath="{Binding FullPath}"
+                                     Markdown="{Binding MarkdownText}" />
+        </Grid>
+    </DockPanel>
 </UserControl>
-

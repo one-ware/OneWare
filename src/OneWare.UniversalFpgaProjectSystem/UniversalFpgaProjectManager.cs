@@ -35,8 +35,8 @@ public class UniversalFpgaProjectManager : IProjectManager
     public async Task<IProjectRoot?> LoadProjectAsync(string path)
     {
         var root = new UniversalFpgaProjectRoot(path);
-        
-        await root.LoadAsync(_fpgaService.ProjectPropertyMigrations);
+
+        if (!await root.LoadAsync(_fpgaService.ProjectPropertyMigrations)) return null;
         await MigrateLegacyTopEntityAsync(root);
 
         foreach (var entryModification in _fpgaService.ProjectEntryModificationHandlers)
@@ -60,8 +60,9 @@ public class UniversalFpgaProjectManager : IProjectManager
     public async Task ReloadProjectAsync(IProjectRoot project)
     {
         if (project is not UniversalFpgaProjectRoot root) return;
-        
-        await root.LoadAsync(_fpgaService.ProjectPropertyMigrations);
+
+        // Keep the last working state while the project file has errors
+        if (!await root.LoadAsync(_fpgaService.ProjectPropertyMigrations)) return;
         await MigrateLegacyTopEntityAsync(root);
         await root.InitializeAsync();
 

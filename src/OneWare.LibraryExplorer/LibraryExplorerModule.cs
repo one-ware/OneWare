@@ -24,7 +24,7 @@ public class LibraryExplorerModule : OneWareModuleBase
 
         dockService.RegisterLayoutExtension<LibraryExplorerViewModel>(DockShowLocation.Left);
 
-        windowService.RegisterMenuItem("MainWindow_MainMenu/View/Tool Windows",
+        windowService.RegisterMenuItem(MenuPaths.ToolWindows,
             new MenuItemModel("Library Explorer")
             {
                 Header = "Library Explorer",

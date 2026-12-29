@@ -70,6 +70,9 @@ public class GdbSession(
 
     private volatile TaskCompletionSource<GdbCommandResult>? _pendingCommand;
     private volatile bool _targetRunning;
+
+    // Process of the program that is debugged on this machine, 0 if there is none
+    private volatile int _inferiorPid;
     private StreamWriter? _writer;
     private StreamReader? _reader;
 
@@ -178,14 +181,13 @@ public class GdbSession(
         }
 
         // Without mi-async GDB accepts no commands while running; halting then only works
-        // through a signal to the process. Since the attached target, only local debugging
-        // under Windows ends up here - a Ctrl+C from an application without its own
-        // console does not always arrive, hence the three attempts.
+        // from outside. Since the attached target, only local debugging ends up here. The signal does
+        // not always arrive, hence the three attempts.
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (_process is not { } process || !_targetRunning) return;
 
-            GdbHelper.SendCtrlC(process.Id);
+            GdbHelper.Interrupt(process.Id, _inferiorPid);
 
             if (await WaitUntilStoppedAsync(TimeSpan.FromMilliseconds(500))) return;
         }
@@ -431,8 +433,7 @@ public class GdbSession(
     }
 
     // Halts a running target so that GDB accepts -gdb-exit at all. With an
-    // attached target this goes over the connection, otherwise only through a signal - and that
-    // does not exist under Windows. If it fails, Kill takes over.
+    // attached target this goes over the connection, otherwise from outside. If it fails, Kill takes over.
     private void TryInterrupt()
     {
         if (!_targetRunning) return;
@@ -443,7 +444,7 @@ public class GdbSession(
             return;
         }
 
-        if (_process != null) GdbHelper.SendCtrlC(_process.Id);
+        if (_process != null) GdbHelper.Interrupt(_process.Id, _inferiorPid);
     }
 
     // Establishes the connection to the stub. Without an endpoint GDB debugs locally and there is nothing to do.
@@ -574,8 +575,18 @@ public class GdbSession(
         {
             case '^': // result of a specific GDB request
                 var result = new GdbCommandResult(line);
-                _targetRunning = result.Status == CommandStatus.Running;
+                // With mi-async GDB also answers other commands while the target keeps running
+                if (result.Status == CommandStatus.Running) _targetRunning = true;
+                else if (!asyncMode) _targetRunning = false;
                 CompletePending(result);
+                break;
+
+            case '=' when line.StartsWith("=thread-group-started", StringComparison.Ordinal):
+                _inferiorPid = int.TryParse(new GdbEvent(line).GetValue("pid"), out var pid) ? pid : 0;
+                break;
+
+            case '=' when line.StartsWith("=thread-group-exited", StringComparison.Ordinal):
+                _inferiorPid = 0;
                 break;
 
             case '*': // async events from GDB

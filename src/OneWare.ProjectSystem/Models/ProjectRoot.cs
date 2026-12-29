@@ -35,7 +35,18 @@ public abstract class ProjectRoot : ProjectFolder, IProjectRoot
         return LoadContentAsync();
     }
 
+    public bool ShowHiddenFiles
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = true;
+
     public abstract bool IsPathIncluded(string path);
 
     public abstract void IncludePath(string path);
+
+    public virtual bool IsDirectoryExcluded(string relativePath)
+    {
+        return false;
+    }
 }

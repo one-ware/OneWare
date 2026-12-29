@@ -57,12 +57,11 @@
                     </Button>
                 </StackPanel>
                 <!-- The list of currently added steps -->
-                <ListBox Grid.Row="1"
+                <ListBox Grid.Row="1" Classes="docked"
                          ItemsSource="{Binding Setting.Items}"
                          SelectedIndex="{Binding SelectedListIndex, Mode=TwoWay}"
                          IsEnabled="{Binding Setting.IsEnabledObservable^, FallbackValue={x:True}}"
-                         Height="100"
-                         BorderThickness="0 1 0 0" />
+                         Height="100" />
             </Grid>
         </Border>
     </StackPanel>

@@ -5,7 +5,7 @@ description: Styles OneWare Avalonia UI with the shared design system (tokens, c
 
 # OneWare styling
 
-OneWare uses Avalonia **11.3** `SimpleTheme` plus a shared design layer in `src/OneWare.Essentials/Styles/`.
+OneWare uses Avalonia **12** `SimpleTheme` plus a shared design layer in `src/OneWare.Essentials/Styles/`.
 The full token and class reference is [docs/Styling.md](../../../docs/Styling.md). Read the relevant section
 before touching a view, and don't invent classes that already exist there.
 
@@ -38,7 +38,9 @@ The host includes `OneWareTheme.axaml` once in `src/OneWare.Core/App.axaml`. Plu
 6. Don't set a UI `FontFamily` inline. Monospace text uses the `mono` class or `{DynamicResource EditorFont}`.
 7. Compiled bindings are on by default (`AvaloniaUseCompiledBindingsByDefault`), so views and `DataTemplate`s
    need `x:DataType`.
-8. Tool and document views sit inside dock cards already. Don't add outer borders, corner radii or edge margins.
+8. The accent color and the theme are user choices. Never assume a blue accent, and use
+   `ActualThemeVariant` or `IThemeService` in C#, never `RequestedThemeVariant` (it can be the system default).
+9. Tool and document views sit inside dock cards already. Don't add outer borders, corner radii or edge margins.
 
 ## Adding or changing a shared style
 

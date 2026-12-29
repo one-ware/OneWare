@@ -8,6 +8,8 @@ using OneWare.Core.ModuleLogic;
 using OneWare.Essentials.Services;
 using OneWare.UniversalFpgaProjectSystem;
 using OneWare.Vcd.Viewer.ViewModels;
+using OneWare.Verilog;
+using OneWare.Vhdl;
 
 namespace OneWare.Studio.Browser;
 
@@ -26,6 +28,9 @@ public class WebStudioApp : StudioApp
     protected override void ConfigureModuleCatalog(OneWareModuleCatalog moduleCatalog)
     {
         base.ConfigureModuleCatalog(moduleCatalog);
+        // Syntax highlighting only, there are no language servers in the browser
+        moduleCatalog.AddModule<VhdlModule>();
+        moduleCatalog.AddModule<VerilogModule>();
     }
 
     protected override async Task LoadContentAsync()
@@ -38,7 +43,6 @@ public class WebStudioApp : StudioApp
 
             Directory.CreateDirectory(testProj);
 
-            //Highlighting will not work with NET9, wait for NET10
             CopyAvaloniaAssetIntoFolder(
                 new Uri("avares://OneWare.Studio.Browser/Assets/DemoFiles/DemoProject.fpgaproj"),
                 Path.Combine(testProj, "DemoProject.fpgaproj"));
@@ -68,6 +72,7 @@ public class WebStudioApp : StudioApp
             }
 
             dummy.IsExpanded = true;
+            Services.Resolve<IMainDockService>().InitializeContent();
         }
         catch (Exception e)
         {

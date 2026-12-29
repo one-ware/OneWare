@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OneWare.Essentials.EditorExtensions;
 using OneWare.Essentials.Enums;
 using OneWare.Essentials.Extensions;
+using OneWare.Essentials.Helpers;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 using OneWare.Essentials.ViewModels;
@@ -258,10 +259,10 @@ public abstract class LanguageServiceBase : ILanguageService
             }
             else
             {
-                var text = File.ReadAllText(path);
-                var doc = new TextDocument(text);
+                var content = TextFile.Read(path);
+                var doc = new TextDocument(content.Text);
                 ApplyContainer(doc, con);
-                File.WriteAllText(path, doc.Text);
+                TextFile.Write(path, doc.Text, content.Encoding);
             }
         }
         catch (Exception e)
