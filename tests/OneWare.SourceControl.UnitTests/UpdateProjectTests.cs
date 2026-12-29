@@ -6,6 +6,7 @@ using LibGit2Sharp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using OneWare.Essentials.Enums;
 using OneWare.Essentials.Models;
 using OneWare.Essentials.Services;
 using OneWare.SourceControl.ViewModels;
@@ -103,6 +104,97 @@ public sealed class UpdateProjectTests : IDisposable
 
         Assert.Equal("local", _viewModel!.ActiveRepository!.HeadBranch!.FriendlyName);
         Assert.False(button.FindControl<Button>("UpdateButton")!.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task CommitsStagedChangesOrEverything()
+    {
+        await OpenAsync();
+        Assert.True(_viewModel!.ActiveRepository!.IsClean);
+        File.WriteAllText(Path.Combine(_clone, "file.txt"), "mine\n");
+        File.WriteAllText(Path.Combine(_clone, "new.txt"), "new\n");
+        await _viewModel.RefreshAsyncCommand.ExecuteAsync(null);
+        Assert.False(_viewModel.ActiveRepository.IsClean);
+        Assert.Equal("Commit All", _viewModel.CommitLabel);
+        Assert.False(_viewModel.CanCommit);
+
+        using (var clone = new Repository(_clone)) Commands.Stage(clone, "new.txt");
+        await _viewModel.RefreshAsyncCommand.ExecuteAsync(null);
+        Assert.Equal("Commit Staged", _viewModel.CommitLabel);
+        _viewModel.CommitMessage = "only the new file";
+        Assert.True(_viewModel.CanCommit);
+        await _viewModel.CommitChangesAsyncCommand.ExecuteAsync(null);
+
+        Assert.Equal("", _viewModel.CommitMessage);
+        Assert.Equal("Commit All", _viewModel.CommitLabel);
+        Assert.Equal("file.txt", Assert.Single(_viewModel.ActiveRepository.Changes).Name);
+        Assert.Equal(1, _viewModel.ActiveRepository.PushCommits);
+    }
+
+    [AvaloniaFact]
+    public async Task AmendAsksBeforeChangingAPushedCommit()
+    {
+        await OpenAsync();
+        var head = _viewModel!.ActiveRepository!.HeadBranch!.Tip.Sha;
+
+        _viewModel.IsAmend = true;
+        Assert.Equal("one", _viewModel.CommitMessage);
+        Assert.Equal("Amend Commit", _viewModel.CommitLabel);
+        Assert.False(_viewModel.CommitAndPushAsyncCommand.CanExecute(null));
+        _viewModel.CommitMessage = "changed";
+
+        _windowService.ShowYesNoAsync(default!, default!, default, default).ReturnsForAnyArgs(MessageBoxStatus.No);
+        await _viewModel.CommitChangesAsyncCommand.ExecuteAsync(null);
+        Assert.Equal(head, _viewModel.ActiveRepository.HeadBranch!.Tip.Sha);
+        Assert.True(_viewModel.IsAmend);
+
+        _windowService.ShowYesNoAsync(default!, default!, default, default).ReturnsForAnyArgs(MessageBoxStatus.Yes);
+        await _viewModel.CommitChangesAsyncCommand.ExecuteAsync(null);
+        Assert.Equal("changed", _viewModel.ActiveRepository.HeadBranch!.Tip.MessageShort);
+        Assert.False(_viewModel.IsAmend);
+        Assert.Equal("", _viewModel.CommitMessage);
+    }
+
+    [AvaloniaFact]
+    public async Task TurningAmendOffRemovesOnlyTheFilledInMessage()
+    {
+        await OpenAsync();
+        _viewModel!.IsAmend = true;
+        _viewModel.IsAmend = false;
+        Assert.Equal("", _viewModel.CommitMessage);
+
+        _viewModel.CommitMessage = "my text";
+        _viewModel.IsAmend = true;
+        _viewModel.IsAmend = false;
+        Assert.Equal("my text", _viewModel.CommitMessage);
+    }
+
+    [AvaloniaFact]
+    public async Task CommitAndPushSendsTheCommit()
+    {
+        using (var clone = new Repository(_clone)) Commands.Pull(clone, _signature, new PullOptions());
+        await OpenAsync();
+        File.WriteAllText(Path.Combine(_clone, "file.txt"), "three\n");
+        await _viewModel!.RefreshAsyncCommand.ExecuteAsync(null);
+        _viewModel.CommitMessage = "three";
+
+        await _viewModel.CommitAndPushAsyncCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, _viewModel.ActiveRepository!.PushCommits);
+        using var remote = new Repository(Path.Combine(_directory, "remote.git"));
+        Assert.Equal("three", remote.Branches["test-main"].Tip.MessageShort);
+    }
+
+    [AvaloniaFact]
+    public async Task ABranchAndItsRemoteShareABadge()
+    {
+        await OpenAsync();
+        var badge = Assert.Single(_viewModel!.ActiveRepository!.History[0].Refs);
+        Assert.Equal("test-main", badge.Name);
+        Assert.Equal("origin/test-main", badge.RemoteName);
+
+        await _viewModel.FetchAsyncCommand.ExecuteAsync(null);
+        Assert.All(_viewModel.ActiveRepository.History.SelectMany(x => x.Refs), x => Assert.False(x.HasRemote));
     }
 
     private async Task<UpdateProjectButton> OpenAsync()

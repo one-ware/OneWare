@@ -79,10 +79,15 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         PullAsyncCommand = new AsyncRelayCommand(PullAsync, CanUseRepository);
         PushAsyncCommand = new AsyncRelayCommand(PushAsync, CanUseRepository);
         FetchAsyncCommand = new AsyncRelayCommand(FetchAsync, CanUseRepository);
-        CommitAsyncCommand = new AsyncRelayCommand<bool>(CommitAsync, staged => CanUseRepository() &&
+        CommitAsyncCommand = new AsyncRelayCommand<bool>(CommitAsync, staged => CanUseRepository() && !IsAmend &&
             !string.IsNullOrWhiteSpace(CommitMessage) && ActiveRepository!.MergeChanges.Count == 0 &&
             (ActiveRepository.StagedChanges.Count > 0 || (!staged && ActiveRepository.Changes.Count > 0) ||
              ActiveRepository.Repository.Info.CurrentOperation == CurrentOperation.Merge));
+        CommitChangesAsyncCommand = new AsyncRelayCommand(() => CommitChangesAsync(false), CanCommitChanges);
+        CommitAndPushAsyncCommand = new AsyncRelayCommand(() => CommitChangesAsync(true),
+            () => CanCommitChanges() && !(IsAmend && IsLastCommitPushed));
+        CreateBranchFromCommitAsyncCommand =
+            new AsyncRelayCommand<GitGraphRow>(CreateBranchFromCommitAsync, _ => CanUseRepository());
         DiscardAllAsyncCommand = new AsyncRelayCommand<ResetMode>(DiscardAllAsync, _ => CanUseRepository());
         StageAllCommand = new RelayCommand(StageAll, CanUseRepository);
         UnStageAllCommand = new RelayCommand(UnStageAll, CanUseRepository);
@@ -150,6 +155,7 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         set
         {
             if (!SetProperty(ref _activeRepository, value)) return;
+            IsAmend = false;
             NotifyCommands();
             UpdateWatcher();
         }
@@ -160,9 +166,49 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         get => _commitMessage;
         set
         {
-            if (SetProperty(ref _commitMessage, value)) CommitAsyncCommand.NotifyCanExecuteChanged();
+            if (!SetProperty(ref _commitMessage, value)) return;
+            CommitAsyncCommand.NotifyCanExecuteChanged();
+            CommitChangesAsyncCommand.NotifyCanExecuteChanged();
+            CommitAndPushAsyncCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanCommit));
         }
     }
+
+    /// <summary>
+    ///     The next commit replaces the last one. Its message is filled in, unless there already is a new one.
+    /// </summary>
+    public bool IsAmend
+    {
+        get;
+        set
+        {
+            if (value && !CanAmend) value = false;
+            if (!SetProperty(ref field, value))
+            {
+                // The check box has already changed itself
+                OnPropertyChanged();
+                return;
+            }
+
+            if (value && string.IsNullOrWhiteSpace(CommitMessage))
+                CommitMessage = _amendedMessage = ActiveRepository!.HeadBranch!.Tip.Message.TrimEnd();
+            else if (!value && _amendedMessage != null && CommitMessage == _amendedMessage)
+                CommitMessage = "";
+            if (!value) _amendedMessage = null;
+            NotifyCommands();
+        }
+    }
+
+    private string? _amendedMessage;
+
+    public bool CanAmend => ActiveRepository is { HeadBranch.Tip: not null } model &&
+                            model.Repository.Info.CurrentOperation == CurrentOperation.None;
+
+    private bool IsLastCommitPushed => ActiveRepository is { HasUpstream: true, PushCommits: 0 };
+
+    /// <summary>What the commit button does with the current changes.</summary>
+    public string CommitLabel => IsAmend ? "Amend Commit" :
+        ActiveRepository is { StagedChanges.Count: > 0 } ? "Commit Staged" : "Commit All";
 
     public bool IsLoading
     {
@@ -181,6 +227,9 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
     public AsyncRelayCommand PushAsyncCommand { get; }
     public AsyncRelayCommand FetchAsyncCommand { get; }
     public AsyncRelayCommand<bool> CommitAsyncCommand { get; }
+    public AsyncRelayCommand CommitChangesAsyncCommand { get; }
+    public AsyncRelayCommand CommitAndPushAsyncCommand { get; }
+    public AsyncRelayCommand<GitGraphRow> CreateBranchFromCommitAsyncCommand { get; }
     public AsyncRelayCommand<ResetMode> DiscardAllAsyncCommand { get; }
     public RelayCommand StageAllCommand { get; }
     public RelayCommand UnStageAllCommand { get; }
@@ -277,6 +326,12 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         PushAsyncCommand.NotifyCanExecuteChanged();
         FetchAsyncCommand.NotifyCanExecuteChanged();
         CommitAsyncCommand.NotifyCanExecuteChanged();
+        CommitChangesAsyncCommand.NotifyCanExecuteChanged();
+        CommitAndPushAsyncCommand.NotifyCanExecuteChanged();
+        CreateBranchFromCommitAsyncCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CommitLabel));
+        OnPropertyChanged(nameof(CanAmend));
+        OnPropertyChanged(nameof(CanCommit));
         DiscardAllAsyncCommand.NotifyCanExecuteChanged();
         StageAllCommand.NotifyCanExecuteChanged();
         UnStageAllCommand.NotifyCanExecuteChanged();
@@ -597,6 +652,19 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
         });
     }
 
+    private Task CreateBranchFromCommitAsync(GitGraphRow? row)
+    {
+        return RunRepositoryOperationAsync(async repository =>
+        {
+            if (row == null || repository.Lookup<Commit>(row.Commit.Sha) is not { } commit) return;
+            var name = await _windowService.ShowInputAsync("Create Branch",
+                $"Please enter a name for the new branch at {row.Commit.ShortSha}", MessageBoxIcon.Info, null,
+                _mainDockService.GetWindowOwner(this));
+            if (string.IsNullOrWhiteSpace(name)) return;
+            await Task.Run(() => Commands.Checkout(repository, repository.CreateBranch(name.Trim(), commit)));
+        });
+    }
+
     private Task DeleteBranchDialogAsync()
     {
         return RunRepositoryOperationAsync(async repository =>
@@ -693,19 +761,47 @@ public class SourceControlViewModel : ExtendedTool, IDisposable
 
     #region Commit & Sync
 
-    private Task CommitAsync(bool staged)
+    private Task CommitAsync(bool staged) =>
+        RunRepositoryOperationAsync(async repository => { await CommitCoreAsync(repository, staged, false); });
+
+    /// <summary>Whether the commit button can be used, for its menu.</summary>
+    public bool CanCommit => CanCommitChanges();
+
+    private bool CanCommitChanges() => IsAmend
+        ? CanUseRepository() && !string.IsNullOrWhiteSpace(CommitMessage) && ActiveRepository!.MergeChanges.Count == 0
+        : CommitAsyncCommand.CanExecute(false);
+
+    /// <summary>Commits what <see cref="CommitLabel" /> says: the staged changes, or everything if nothing is staged.</summary>
+    private Task CommitChangesAsync(bool push)
     {
-        var message = CommitMessage;
+        var amend = IsAmend;
         return RunRepositoryOperationAsync(async repository =>
         {
-            if (string.IsNullOrWhiteSpace(message)) return;
-            var author = await GetSignatureAsync(repository);
-            if (author == null) return;
-            var commit = await Task.Run(() => GitOperations.Commit(repository, message, author, staged));
-            _logger.Log($"Commit {commit.Message}", true,
-                Application.Current?.FindResource("SuccessBrush") as IBrush ?? Brushes.Transparent);
-            if (CommitMessage == message) CommitMessage = "";
+            if (amend && IsLastCommitPushed && await _windowService.ShowYesNoAsync("Amend Commit",
+                    "The last commit is already on the remote. Changing it rewrites the history that others may have, and " +
+                    "the branch can no longer be pushed normally. Do you want to change it anyway?",
+                    MessageBoxIcon.Warning, _mainDockService.GetWindowOwner(this)) != MessageBoxStatus.Yes) return;
+
+            // Amending only a message must not add files, so unstaged changes are never included
+            var staged = amend || ActiveRepository!.StagedChanges.Count > 0;
+            if (await CommitCoreAsync(repository, staged, amend) && push) await PushCoreAsync(repository);
         });
+    }
+
+    private async Task<bool> CommitCoreAsync(Repository repository, bool staged, bool amend)
+    {
+        var message = CommitMessage;
+        if (string.IsNullOrWhiteSpace(message)) return false;
+        var author = await GetSignatureAsync(repository);
+        if (author == null) return false;
+        var commit = await Task.Run(() => amend
+            ? GitOperations.AmendCommit(repository, message, author)
+            : GitOperations.Commit(repository, message, author, staged));
+        _logger.Log($"Commit {commit.Message}", true,
+            Application.Current?.FindResource("SuccessBrush") as IBrush ?? Brushes.Transparent);
+        if (CommitMessage == message) CommitMessage = "";
+        IsAmend = false;
+        return true;
     }
 
     public Task SyncAsync()

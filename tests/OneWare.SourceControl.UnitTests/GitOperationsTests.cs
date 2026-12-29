@@ -39,6 +39,35 @@ public sealed class GitOperationsTests : IDisposable
     }
 
     [Fact]
+    public void AmendReplacesTheLastCommitAndAddsOnlyStagedChanges()
+    {
+        CommitFile("first.txt", "first\n");
+        CommitFile("file.txt", "base\n");
+        var last = _repository.Head.Tip;
+        Write("file.txt", "staged\n");
+        Commands.Stage(_repository, "file.txt");
+        Write("other.txt", "untracked\n");
+        var committer = new Signature("Someone Else", "else@example.invalid", DateTimeOffset.Now);
+
+        var commit = GitOperations.AmendCommit(_repository, "better message", committer);
+
+        Assert.Equal("better message", commit.MessageShort);
+        Assert.Equal(last.Parents.Single().Sha, commit.Parents.Single().Sha);
+        Assert.Equal("staged\n", ((Blob)commit["file.txt"].Target).GetContentText());
+        Assert.Null(commit["other.txt"]);
+        Assert.Equal(last.Author.Name, commit.Author.Name);
+        Assert.Equal("Someone Else", commit.Committer.Name);
+    }
+
+    [Fact]
+    public void AmendNeedsACommitAndAMessage()
+    {
+        Assert.Throws<InvalidOperationException>(() => GitOperations.AmendCommit(_repository, "x", _signature));
+        CommitFile("file.txt", "base\n");
+        Assert.Throws<ArgumentException>(() => GitOperations.AmendCommit(_repository, " ", _signature));
+    }
+
+    [Fact]
     public void CommitAllIncludesChangesButHonorsGitignore()
     {
         Write(".gitignore", "ignored.txt\n");
@@ -344,7 +373,7 @@ public sealed class GitOperationsTests : IDisposable
     [InlineData(FileStatus.NewInIndex | FileStatus.DeletedFromWorkdir, "D")]
     [InlineData(FileStatus.RenamedInIndex | FileStatus.ModifiedInWorkdir, "R")]
     [InlineData(FileStatus.Conflicted | FileStatus.ModifiedInWorkdir, "U")]
-    [InlineData(FileStatus.NewInWorkdir, "+")]
+    [InlineData(FileStatus.NewInWorkdir, "A")]
     public void CombinedStatusFlagsHaveUsefulLabels(FileStatus status, string label)
     {
         var converter = new ChangeStatusCharConverter();

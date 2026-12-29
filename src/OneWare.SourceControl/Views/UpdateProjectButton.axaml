@@ -13,7 +13,7 @@
             Command="{Binding PullAsyncCommand}" ToolTip.Tip="Update Project (pull incoming commits)"
             IsVisible="{Binding ActiveRepository.HasUpstream, FallbackValue={x:False}}">
         <StackPanel Orientation="Horizontal" Spacing="4">
-            <PathIcon Classes="small" VerticalAlignment="Center" Data="{StaticResource Icon.DownloadTray}" />
+            <PathIcon Classes="small" VerticalAlignment="Center" Data="{StaticResource Icon.ArrowDown}" />
             <TextBlock Name="IncomingCount" VerticalAlignment="Center" Foreground="{DynamicResource ThemeAccentBrush}"
                        Text="{Binding ActiveRepository.PullCommits, FallbackValue=0}"
                        IsVisible="{Binding ActiveRepository.HasIncomingCommits, FallbackValue={x:False}}" />

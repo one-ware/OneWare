@@ -51,6 +51,14 @@ public class SourceControlFileCollectionTests
     }
 
     [Fact]
+    public void FilesAreSortedByNameFromAToZ()
+    {
+        var names = Files(["b/top.vhd", "README.md", "a/top.vhd", "docs/old.md"]).Select(x => x.Status.FilePath);
+
+        Assert.Equal(["docs/old.md", "README.md", "a/top.vhd", "b/top.vhd"], names);
+    }
+
+    [Fact]
     public void LargeChangeRaisesASingleReset()
     {
         var collection = new SourceControlFileCollection();

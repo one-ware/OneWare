@@ -16,7 +16,7 @@ public class ChangeStatusCharConverter : IValueConverter
                 _ when (status & (FileStatus.RenamedInIndex | FileStatus.RenamedInWorkdir)) != 0 => "R",
                 _ when (status & (FileStatus.ModifiedInIndex | FileStatus.ModifiedInWorkdir)) != 0 => "M",
                 _ when (status & (FileStatus.TypeChangeInIndex | FileStatus.TypeChangeInWorkdir)) != 0 => "T",
-                _ when (status & (FileStatus.NewInIndex | FileStatus.NewInWorkdir)) != 0 => "+",
+                _ when (status & (FileStatus.NewInIndex | FileStatus.NewInWorkdir)) != 0 => "A",
                 _ => ""
             };
         if (value is ChangeKind kind)

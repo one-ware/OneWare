@@ -11,7 +11,13 @@ public enum GitRefKind
     Tag
 }
 
-public sealed record GitRefInfo(string Name, GitRefKind Kind, bool IsCurrent = false);
+/// <param name="RemoteName">Remote counterpart of this local branch at the same commit, shown in one badge.</param>
+public sealed record GitRefInfo(string Name, GitRefKind Kind, bool IsCurrent = false, string? RemoteName = null)
+{
+    public bool HasRemote => RemoteName != null;
+
+    public string Description => RemoteName == null ? Name : $"{Name} (up to date with {RemoteName})";
+}
 
 public sealed record GitCommitInfo(
     string Sha,
@@ -87,9 +93,16 @@ public class GitGraphRow : ObservableObject
         set => SetProperty(ref field, value);
     }
 
+    /// <summary>The commit was loaded and does not change any file, for example a merge without conflicts.</summary>
+    public bool HasNoFiles
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
     public ObservableCollection<GitCommitFileModel> Files { get; } = [];
 
-    public string AuthorAndDate => $"{Commit.AuthorName}, {FormatRelative(Commit.When)}";
+    public string AuthorAndDate => $"{Commit.AuthorName}, {FormatRelative(Commit.When)}, {Commit.ShortSha}";
 
     public string ToolTip =>
         $"{Commit.AuthorName} <{Commit.AuthorEmail}>\n{Commit.When.LocalDateTime:g}\n{Commit.Sha}\n\n{Commit.Message.TrimEnd()}";

@@ -101,6 +101,20 @@ public static class GitOperations
         return repository.Commit(message, signature, signature);
     }
 
+    /// <summary>
+    ///     Replaces the last commit with one that has the given message and includes the staged changes.
+    ///     The author of the commit stays the same.
+    /// </summary>
+    public static Commit AmendCommit(Repository repository, string message, Signature committer)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            throw new ArgumentException("Enter a commit message before committing.", nameof(message));
+        var last = repository.Head.Tip ?? throw new InvalidOperationException("There is no commit to change.");
+        if (repository.Info.CurrentOperation != CurrentOperation.None || repository.Index.Conflicts.Any())
+            throw new InvalidOperationException("Finish the current merge before changing the last commit.");
+        return repository.Commit(message, last.Author, committer, new CommitOptions { AmendPreviousCommit = true });
+    }
+
     public static void PushHead(Repository repository, PushOptions options)
     {
         RunPush(options, () => repository.Network.Push(repository.Head, options));

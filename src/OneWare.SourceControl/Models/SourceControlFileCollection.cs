@@ -19,8 +19,8 @@ public class SourceControlFileCollection : ObservableCollection<SourceControlFil
     public static IComparer<SourceControlFileModel> Order { get; } =
         Comparer<SourceControlFileModel>.Create((a, b) =>
         {
-            var byName = string.CompareOrdinal(b.Name, a.Name);
-            return byName != 0 ? byName : string.CompareOrdinal(b.Status.FilePath, a.Status.FilePath);
+            var byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            return byName != 0 ? byName : string.CompareOrdinal(a.Status.FilePath, b.Status.FilePath);
         });
 
     /// <summary>
