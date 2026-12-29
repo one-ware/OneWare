@@ -20,6 +20,8 @@
                             BorderBrush="{DynamicResource ThemeBorderLowBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             IsHitTestVisible="False" />
+                    <!-- Colored light behind the title bar, see Glass.axaml -->
+                    <Border Name="PART_Glow" IsHitTestVisible="False" />
                     <Panel Margin="{TemplateBinding WindowDecorationMargin}"
                            Background="{DynamicResource ThemeControlTransparentBrush}" />
                     <VisualLayerManager Name="PART_VisualLayerManager">

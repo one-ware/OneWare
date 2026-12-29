@@ -57,6 +57,7 @@ Each key exists as a `...Color` and a `...Brush`.
 | `HighlightForegroundLowBrush`, `HighlightForegroundMidBrush` | Hover / pressed overlay for controls on an accent fill |
 | `SuccessBrush`, `WarningBrush`, `ErrorBrush`, `InfoBrush`, `NeutralBrush` | Status colors (`NeutralBrush` is the grey default badge fill) |
 | `SuccessLowBrush`, `WarningLowBrush`, `ErrorLowBrush`, `InfoLowBrush` | Tinted status backgrounds |
+| `AlertNoteBrush`, `AlertTipBrush`, `AlertImportantBrush`, `AlertWarningBrush`, `AlertCautionBrush` | Alerts in rendered Markdown (Brush only), readable as text in light and dark |
 | `DebugExecutionLineBrush` / `DebugExecutionLineAccentBrush` | Editor line where the debugger is halted (fill / left bar, drawn by `ExecutionLineRenderer`) |
 
 Non-color tokens:
@@ -174,7 +175,7 @@ a fixed square instead, so an inline `Width` / `Height` of any size wins.
 | `inset-content` | Put directly inside `inset` when the content has its own backgrounds; clips it inside the rounded outline |
 | `header` / `footer` | Bar with a bottom / top divider |
 | `editor-bar` | Contextual bar above an editor (`EditView_Top` extensions), see below |
-| `statusbar` | Accent strip at the bottom of the window; text, icons, buttons and top-level menu items are white in both themes (popups opened from it keep the normal colors) |
+| `statusbar` | Quiet row at the bottom of the window (`StatusBar`). Text, icons, buttons and top-level menu items are muted and light up on hover. Use `PathIcon`s, white images are invisible in the light theme |
 | `divider` (+ `vertical`) | 1 px line |
 | `overlay` | Floating popup surface with shadow |
 | `overlay glass-frame` with a `glass-surface` inside | Popup surface that is translucent and blurs what is behind it, see [Transparency](#transparency) |
@@ -197,7 +198,7 @@ border or corner radius of their own, and should not add margins to keep content
 
 The user picks the window layout in the settings (`General_WindowLayout`). Views have to work in both:
 
-- `Compact` (default): one 40 px bar (`CompactTopBar`) holds the menu button, project, branch and run buttons. Tool
+- `Compact` (default): one 40 px bar (`CompactTopBar`) holds the menu button, project, branch and run buttons, all on the left. Tool
   windows are opened and closed from the icon strips at the window edges (`ToolWindowBar`), so their docks have no tabs
   (`DockControl.compact` in `Dock.axaml`). The status bar shows the path of the open file.
 - `Classic`: menu in the title bar, a separate toolbar row (`ClassicToolBar`) and tool windows as tabs.
@@ -270,6 +271,8 @@ with `BackdropEffect`. Nothing has to be set in views.
 
 - A backdrop effect only sees the content of its own window. Popups of the main window therefore use the overlay layer
   instead of a native window, and cannot reach beyond the edges of the window.
+- `ThemeGlowBrush` puts a soft light in the accent color behind the title bar and the icon strips (`PART_Glow` in
+  `AdvancedWindow.axaml`). Content between the window and the docks must not have an opaque background.
 - Floating tool windows and dialogs don't have the class, their popups stay opaque.
 - Use `:is(Window).glass` in selectors. `Window.glass` does not match the main window, which is an `AdvancedWindow`.
 - For own floating surfaces put a `Border.glass-surface` into a `Border.overlay.glass-frame`. The outer border keeps the
@@ -277,6 +280,16 @@ with `BackdropEffect`. Nothing has to be set in views.
 - Popups of the code editor (completion, signature help, rename) call `EditorPopupHelper`. It also uses the overlay layer
   on Wayland, where native popups that change while they are open are drawn stretched and at their previous place.
 - `CommandManagerPopup` shows the command palette inside of the window for the same reason.
+
+### Markdown (`controls:MarkdownViewer`)
+
+The look is defined in `OneWare.Core/Styles/MarkdownViewer.axaml`.
+
+| Class | Use |
+|---|---|
+| (none) | Compact: chat messages, message boxes, help texts |
+| `article` | Whole documents (preview, changelog, package pages): larger text, lines below headings, limited line length. Brings its own margin |
+| `ToolTip` | Tips in the editor, follow the editor font size. Together with `Signature` in the editor font |
 
 ### Flyouts
 

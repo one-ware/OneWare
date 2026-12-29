@@ -61,7 +61,7 @@ public class ThemeManager
             new CheckBoxSetting("Transparency Effects", true)
             {
                 HoverDescription =
-                    "Blurs what is behind menus, notifications and other popups. Turn it off if the application feels slow."
+                    "Blurs what is behind menus, notifications and other popups, and lights up the title bar in the accent color. Turn it off if the application feels slow."
             });
 
         settingsService.GetSettingObservable<string>(ThemeKey).Subscribe(ApplyTheme);

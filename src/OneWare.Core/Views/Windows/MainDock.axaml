@@ -7,7 +7,17 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="OneWare.Core.Views.Windows.MainDock" x:DataType="windows:MainWindowViewModel">
 
-    <Grid Background="{DynamicResource ThemeBackgroundBrush}" RowDefinitions="Auto,*" ColumnDefinitions="Auto,*,Auto">
+    <UserControl.Styles>
+        <Style Selector="Grid#Root">
+            <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
+        </Style>
+        <!-- The window draws the background, with the glow of the title bar -->
+        <Style Selector=":is(Window).glass Grid#Root">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Name="Root" RowDefinitions="Auto,*" ColumnDefinitions="Auto,*,Auto">
 
         <!-- ClassicToolBar, only created for the classic layout -->
         <ContentControl Name="ToolBarHost" Grid.Row="0" Grid.ColumnSpan="3" />

@@ -9,9 +9,11 @@
 - On Linux, windows now have the same title bar as on Windows instead of the one of the desktop environment. The
   previous title bar is still available under Settings > General > Appearance > Use System Title Bar
 - Added an experimental setting to use Wayland directly instead of XWayland (Settings > Experimental > Environment)
-- Menus, flyouts, tooltips, notifications and the command palette are translucent and blur what is behind them. This
-  can be turned off under Settings > General > Appearance > Transparency Effects
+- Menus, flyouts, tooltips, notifications and the command palette are translucent and blur what is behind them, and
+  the title bar has a soft glow in the accent color. This can be turned off under Settings > General > Appearance > Transparency Effects
 - On Linux with X11, selecting text in the editor and clicking with the middle mouse button inserts it
+- Cleaner status bar: it no longer is a strip in the accent color, and only shows what applies to the open file
+- The browser version works again and highlights VHDL and Verilog
 - New splash screen
 - Added a "System" theme that follows the operating system, and a selectable accent color
 - Extensions that use functions missing in this version are now detected before they are loaded, and the report
@@ -23,6 +25,9 @@
   `/context` or `/review`, and to run skills
 - The markdown editor and its preview scroll together, in both directions, and a toolbar adds buttons for headings,
   bold (`Ctrl+B`), italic (`Ctrl+I`), code, links, lists, tasks and quotes. The layout chosen last is remembered
+- Rendered Markdown (preview, chat, changelog and package pages) has a new, cleaner look similar to GitHub. Task lists
+  show check boxes, notes such as `> [!NOTE]` and `> [!WARNING]` are highlighted, and numbered lists keep their
+  first number
 - Plugin development: the new `OneWare.Plugin.Sdk` sets up plugin projects, starts OneWare Studio with the plugin on
   `dotnet run`, creates the release files and can build plugins against an OneWare checkout without NuGet packages
 - `--modules` accepts several plugin folders separated by `;`, and they replace installed plugins with the same id
@@ -45,6 +50,9 @@
   current line at the bottom of the window
 - Added an "Update Project" button next to the current Git branch, which pulls incoming commits and shows how many
   there are
+- Improved source control panel: push or publish next to the branch, amend the last commit, "Commit and Push",
+  `Ctrl+Enter` to commit, files sorted from A to Z, one badge for a branch and its remote, and new branches from any
+  commit in the graph
 - Redesigned the notifications that slide in: compact cards with an icon for the type and a bar for the remaining
   time. They stay open while the pointer is over them
 - Fixed errors about unmatched paths when switching the Git branch while comparison tabs are open
@@ -52,6 +60,8 @@
 - Windows no longer have rounded corners while they are maximized, snapped or in full screen
 - Fixed a crash at startup when a recent project has a very long name
 - Fixed changes in large files not being marked as unsaved
+- Fixed an error in the output when extensions are refreshed while others are being installed
+- Fixed a crash when two instances with separate data folders start at the same time
 - Fixed removed keyboard shortcuts coming back after a restart
 - Fixed backups of unsaved files not being offered after a crash in some cases
 - Fixed "Discard", "Stage" and "Unstage" also affecting other files when a file name contains `[`, `*` or `?`

@@ -2,6 +2,8 @@ using System.Reactive.Linq;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -64,6 +66,63 @@ public sealed class MarkdownEditViewTests : IDisposable
         var offset = preview.Offset.Y;
         Layout();
         Assert.Equal(offset, preview.Offset.Y);
+    }
+
+    [AvaloniaFact]
+    public void PanesReachTheStartTogether()
+    {
+        Open(CreateDocument());
+        Assert.Equal(0, GetPreviewScrollViewer().Offset.Y);
+
+        for (var i = 0; i < 5; i++) Wheel(_view.FindControl<Control>("Preview")!, -1);
+        Assert.True(_viewModel.Editor.VerticalOffset > 0);
+        for (var i = 0; i < 10; i++) Wheel(_view.FindControl<Control>("Preview")!, 1);
+        Assert.Equal(0, _viewModel.Editor.VerticalOffset);
+
+        ScrollEditorTo("## Section 20");
+        _viewModel.Editor.ScrollToVerticalOffset(0);
+        Layout();
+        Assert.Equal(0, GetPreviewScrollViewer().Offset.Y);
+    }
+
+    [AvaloniaFact]
+    public async Task ScrollThumbStaysAtPointer()
+    {
+        Open(CreateDocument());
+        var preview = GetPreviewScrollViewer();
+        var thumb = preview.GetVisualDescendants().OfType<ScrollBar>()
+            .First(x => x.Orientation == Orientation.Vertical && x.TemplatedParent == preview)
+            .GetVisualDescendants().OfType<Thumb>().First();
+
+        // The height of the document is exact after all blocks were laid out in the background
+        var document = preview.GetVisualDescendants().OfType<ItemsControl>().First();
+        for (var i = 0; i < 300 && document.GetRealizedContainers().Count() < document.ItemCount; i++)
+        {
+            await Task.Delay(10);
+            Layout();
+        }
+
+        await Task.Delay(50);
+        Layout();
+        Assert.Equal(document.ItemCount, document.GetRealizedContainers().Count());
+
+        var height = thumb.Bounds.Height;
+        var pointer = GetCenter();
+        _window!.MouseDown(pointer, MouseButton.Left);
+        for (var i = 0; i < 60; i++)
+        {
+            pointer = pointer.WithY(pointer.Y + (i < 30 ? 8 : -8));
+            _window.MouseMove(pointer, RawInputModifiers.LeftMouseButton);
+            Layout();
+
+            Assert.Equal(height, thumb.Bounds.Height, 1.0);
+            Assert.Equal(pointer.Y, GetCenter().Y, 2.0);
+        }
+
+        _window.MouseUp(pointer, MouseButton.Left);
+        return;
+
+        Point GetCenter() => thumb.TranslatePoint(thumb.Bounds.WithX(0).WithY(0).Center, _window!)!.Value;
     }
 
     [AvaloniaFact]

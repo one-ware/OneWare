@@ -22,17 +22,12 @@
                           IsVisible="{Binding ConnectionState, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static client:HubConnectionState.Connected}}" />
             </MenuFlyout>
         </Button.Flyout>
-        <Panel>
-            <Image Source="{DynamicResource VsImageLib.Disconnect16XWhite}" Width="16" Height="16"
-                   IsVisible="{Binding ConnectionState, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static client:HubConnectionState.Disconnected}}" />
-
-            <Image Source="{DynamicResource VsImageLib.Connect16XWhite}" Width="16" Height="16"
-                   IsVisible="{Binding ConnectionState, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static client:HubConnectionState.Connected}}" />
-
-            <controls:Spinner Foreground="{DynamicResource ThemeForegroundBrush}" Height="13"
-                              CustomIcon="{DynamicResource VsCode.SyncWhite}"
-                              IsIntermediate="True"
-                              IsVisible="{Binding IsConnecting}" />
+        <Panel Width="14" Height="14">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Cloud}" IsVisible="{Binding !IsConnecting}" />
+            <Ellipse Width="5" Height="5" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                     Fill="{DynamicResource WarningBrush}"
+                     IsVisible="{Binding ConnectionState, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static client:HubConnectionState.Disconnected}}" />
+            <controls:Spinner Width="12" Height="12" IsVisible="{Binding IsConnecting}" />
         </Panel>
     </Button>
 </UserControl>

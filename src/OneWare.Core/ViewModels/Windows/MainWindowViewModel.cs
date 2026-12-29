@@ -157,6 +157,7 @@ public class MainWindowViewModel : ObservableObject
             _currentEditorSubscriptionDisposable = new CompositeDisposable();
 
             SetProperty(ref _currentEditor, value);
+            OnPropertyChanged(nameof(CurrentFileType));
 
             TypeAssistanceQuickOptions.Clear();
 
@@ -170,6 +171,11 @@ public class MainWindowViewModel : ObservableObject
                 }).DisposeWith(_currentEditorSubscriptionDisposable);
         }
     }
+
+    /// <summary>
+    ///     Type of the file in the current editor as shown in the status bar, e.g. VHD.
+    /// </summary>
+    public string? CurrentFileType => CurrentEditor?.Extension.TrimStart('.').ToUpperInvariant();
 
     /// <summary>
     ///     Popups of the main window are translucent and blur what is behind them.

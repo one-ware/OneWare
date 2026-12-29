@@ -302,6 +302,19 @@
         <Setter Property="BorderThickness" Value="1 0 1 1" />
     </Style>
 
+    <!-- Without documents there is no tab row, so the card has an outline on all sides like a tool window -->
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ DocumentTabStrip#PART_TabStrip">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ Border.dock-card.document">
+        <Setter Property="Margin" Value="{DynamicResource ThemeBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource DockCardInnerCornerRadius}" />
+    </Style>
+    <Style Selector="DocumentControl[HasVisibleDockables=False] /template/ Border.dock-card-outline.document">
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeCornerRadiusLarge}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderThickness}" />
+    </Style>
+
     <Style Selector="DocumentDockControl">
         <Setter Property="Template">
             <ControlTemplate x:DataType="controls1:IDocumentDock">

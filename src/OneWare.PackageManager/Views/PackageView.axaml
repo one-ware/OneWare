@@ -149,8 +149,8 @@
                 <TabControl.ContentTemplate>
                     <DataTemplate DataType="models:TabModel">
                         <Border Classes="inset">
-                            <controls:MarkdownViewer VirtualizationEnabled="True" Markdown="{Binding Content}"
-                                                     Margin="10 5 0 0" />
+                            <controls:MarkdownViewer Classes="article" VirtualizationEnabled="True"
+                                                     Markdown="{Binding Content}" />
                         </Border>
                     </DataTemplate>
                 </TabControl.ContentTemplate>

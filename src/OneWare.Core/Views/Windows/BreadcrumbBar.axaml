@@ -6,6 +6,13 @@
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="20"
              x:Class="OneWare.Core.Views.Windows.BreadcrumbBar" x:DataType="windows:MainWindowViewModel">
     <!-- Location of the current document in its project, shown in the status bar of the compact layout -->
+    <UserControl.Styles>
+        <!-- The document itself stands out from its folders -->
+        <Style Selector="ContentPresenter:nth-last-child(1) TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundBrush}" />
+        </Style>
+    </UserControl.Styles>
+
     <ItemsControl ItemsSource="{Binding Breadcrumbs}">
         <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

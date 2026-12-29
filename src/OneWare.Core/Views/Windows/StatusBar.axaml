@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:windows="clr-namespace:OneWare.Core.ViewModels.Windows"
+             xmlns:views="clr-namespace:OneWare.Core.Views.Windows"
+             xmlns:controls="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
+             xmlns:enums="clr-namespace:OneWare.Essentials.Enums;assembly=OneWare.Essentials"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="24"
+             x:Class="OneWare.Core.Views.Windows.StatusBar" x:DataType="windows:MainWindowViewModel">
+
+    <!-- Bottom row of the main window: where you are on the left, what is going on and the editor state on the right -->
+    <Border Classes="statusbar">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" Margin="12 0 0 0">
+                <StackPanel.Styles>
+                    <!-- Popup content (flyouts, menus, tooltips) is styled through its placement target; keep it out -->
+                    <Style Selector=":is(Control):not(Popup :is(Control))">
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                    </Style>
+                </StackPanel.Styles>
+
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="6 0" IsVisible="{Binding IsCompactLayout}">
+                    <controls:Spinner Height="12" Width="12"
+                                      IsVisible="{Binding ApplicationStateService.ActiveProcess.State, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static enums:AppState.Loading}}" />
+                    <TextBlock Name="CompactStatus" Text="{Binding ApplicationStateService.ActiveProcess.StatusMessage}" />
+                </StackPanel>
+
+                <controls:UiExtensionCollection Extensions="{Binding BottomRightExtension}" />
+
+                <StackPanel Orientation="Horizontal" Spacing="2"
+                            IsVisible="{Binding CurrentEditor, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Name="CaretPosition" Margin="6 0" ToolTip.Tip="Line and column of the cursor">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="{}Ln {0}, Col {1}">
+                                <Binding Path="CurrentEditor.Editor.TextArea.Caret.Line" FallbackValue="1" />
+                                <Binding Path="CurrentEditor.Editor.TextArea.Caret.Column" FallbackValue="1" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+
+                    <!-- Options of the language, if it has any -->
+                    <Menu Classes="BindMenu" IsVisible="{Binding CurrentFileType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                          IsHitTestVisible="{Binding !!TypeAssistanceQuickOptions.Count}">
+                        <MenuItem ItemsSource="{Binding TypeAssistanceQuickOptions}" Header="{Binding CurrentFileType}" />
+                    </Menu>
+                </StackPanel>
+            </StackPanel>
+
+            <Panel ClipToBounds="True">
+                <views:BreadcrumbBar HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsCompactLayout}" />
+
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            IsVisible="{Binding !IsCompactLayout}">
+                    <controls:Spinner Height="12" Width="12"
+                                      IsVisible="{Binding ApplicationStateService.ActiveProcess.State, Converter={x:Static converters:SharedConverters.ComparisonConverter}, ConverterParameter={x:Static enums:AppState.Loading}}" />
+                    <TextBlock Text="{Binding ApplicationStateService.ActiveProcess.StatusMessage}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Panel>
+        </DockPanel>
+    </Border>
+</UserControl>

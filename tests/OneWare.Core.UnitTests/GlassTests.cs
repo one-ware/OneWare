@@ -52,6 +52,20 @@ public class GlassTests
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
+    public void TitleBarOnlyGlowsWithTheClass(bool glass)
+    {
+        var (window, _) = Show(glass);
+
+        var glow = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "PART_Glow");
+        Assert.Equal(glass, glow.Background != null);
+        Assert.False(glow.IsHitTestVisible);
+
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void PaletteClosesAndReturnsTheFocus(bool byClick)
     {
         var (window, input) = Show(true);

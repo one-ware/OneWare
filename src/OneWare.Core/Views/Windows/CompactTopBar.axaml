@@ -16,10 +16,6 @@
             <Setter Property="MinWidth" Value="110" />
             <Setter Property="MaxWidth" Value="240" />
         </Style>
-        <!-- Toolbars start with a separator that is meant for the space after the project selection -->
-        <Style Selector="StackPanel#RunArea :is(UserControl) > StackPanel.toolbar > Separator:nth-child(1)">
-            <Setter Property="Opacity" Value="0" />
-        </Style>
     </UserControl.Styles>
 
     <DockPanel Height="40">
@@ -36,22 +32,25 @@
 
         <views:MainToolBarButtons DockPanel.Dock="Right" VerticalAlignment="Center" />
 
-        <StackPanel DockPanel.Dock="Right" Name="RunArea" Classes="toolbar" Margin="8 0 12 0" VerticalAlignment="Center"
-                    ClipToBounds="True">
-            <controls:UiExtensionCollection Extensions="{Binding RoundToolBarExtension}" />
-            <Button Classes="icon" ToolTip.Tip="Stop"
-                    IsVisible="{Binding ApplicationStateService.ActiveProcess.Terminate, Converter={x:Static ObjectConverters.IsNotNull}}"
-                    Command="{Binding ApplicationStateService.TerminateActiveDialogAsync}">
-                <PathIcon Classes="error" Data="{StaticResource Icon.Stop}" />
-            </Button>
-        </StackPanel>
-
-        <Panel ClipToBounds="True">
-            <StackPanel Classes="toolbar" HorizontalAlignment="Left" VerticalAlignment="Center">
-                <controls:UiExtensionCollection Extensions="{Binding ProjectSelectorExtension}" />
-                <controls:UiExtensionCollection Extensions="{Binding CompactToolBarExtension}" />
-                <controls:UiExtensionCollection Extensions="{Binding LeftToolBarExtension}" />
+        <!-- The run buttons follow the project selection on the left. Docked first, so they keep their size -->
+        <DockPanel HorizontalAlignment="Left">
+            <StackPanel DockPanel.Dock="Right" Name="RunArea" Classes="toolbar" Margin="0 0 12 0" VerticalAlignment="Center"
+                        ClipToBounds="True">
+                <controls:UiExtensionCollection Extensions="{Binding RoundToolBarExtension}" />
+                <Button Classes="icon" ToolTip.Tip="Stop"
+                        IsVisible="{Binding ApplicationStateService.ActiveProcess.Terminate, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        Command="{Binding ApplicationStateService.TerminateActiveDialogAsync}">
+                    <PathIcon Classes="error" Data="{StaticResource Icon.Stop}" />
+                </Button>
             </StackPanel>
-        </Panel>
+
+            <Panel ClipToBounds="True">
+                <StackPanel Classes="toolbar" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <controls:UiExtensionCollection Extensions="{Binding ProjectSelectorExtension}" />
+                    <controls:UiExtensionCollection Extensions="{Binding CompactToolBarExtension}" />
+                    <controls:UiExtensionCollection Extensions="{Binding LeftToolBarExtension}" />
+                </StackPanel>
+            </Panel>
+        </DockPanel>
     </DockPanel>
 </UserControl>

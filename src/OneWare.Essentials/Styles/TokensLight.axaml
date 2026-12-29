@@ -38,6 +38,8 @@
     <SolidColorBrush x:Key="ThemeElevatedBrush" Color="{StaticResource ThemeElevatedColor}" />
     <!-- Elevated surface over a blurred backdrop, see Glass.axaml -->
     <SolidColorBrush x:Key="ThemeGlassBrush" Color="#B0FFFFFF" />
+    <!-- Light behind the title bar -->
+    <SolidColorBrush x:Key="ThemeGlowBrush" Color="{DynamicResource ThemeAccentColor}" Opacity="0.14" />
 
     <!-- Secondary buttons are a raised surface (lighter than whatever they sit on) so they read the same size as the
          solid primary button -->
@@ -61,4 +63,11 @@
 
     <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{DynamicResource ThemeAccentColor}" Opacity="0.25" />
 
+
+    <!-- Alerts in rendered Markdown, readable as text on the theme background -->
+    <SolidColorBrush x:Key="AlertNoteBrush" Color="#FF0969DA" />
+    <SolidColorBrush x:Key="AlertTipBrush" Color="#FF1A7F37" />
+    <SolidColorBrush x:Key="AlertImportantBrush" Color="#FF8250DF" />
+    <SolidColorBrush x:Key="AlertWarningBrush" Color="#FF9A6700" />
+    <SolidColorBrush x:Key="AlertCautionBrush" Color="#FFCF222E" />
 </ResourceDictionary>

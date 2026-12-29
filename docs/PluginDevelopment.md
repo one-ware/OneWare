@@ -257,6 +257,8 @@ newest `OneWare.Essentials` to find those.
   - ReactiveUI's `DisposeWith` → `OneWare.Essentials.Extensions.DisposableExtensions.DisposeWith`
   - `WhenAnyValue` → DynamicData's `WhenValueChanged` or `INotifyPropertyChanged`
   - Use CommunityToolkit.Mvvm (`ObservableObject`, `RelayCommand`) instead of `ReactiveObject` / `ReactiveCommand`.
+- **Status bar**: the status bar has the background of the window instead of the accent color. Extensions for
+  `UiExtensionPoints.StatusBarRight` should use `PathIcon`s, white text and images are invisible in the light theme.
 - **OpenCvSharp5**: `OpenCvSharp4` is replaced by `OpenCvSharp5` 5.1 with the official runtimes. Update your
   package references. Passing a `null` `Mat` as an optional `InputArray` (for example a mask) now throws, pass
   `default` instead. The native functions of `features2d` and `calib3d` moved to `features` and `geometry`.

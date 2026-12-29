@@ -111,13 +111,12 @@
                           BorderBrush="{DynamicResource ThemeBorderLowBrush}"
                           IsVisible="{Binding IsSplitterVisible}" />
 
-            <controls:MarkdownViewer Name="Preview" Grid.Column="2"
+            <controls:MarkdownViewer Name="Preview" Classes="article" Grid.Column="2"
                                      IsVisible="{Binding ShowPreview}"
                                      SelectionEnabled="True"
                                      VirtualizationEnabled="True"
                                      VirtualizationCacheLength="1"
                                      LinkBasePath="{Binding FullPath}"
-                                     Margin="12,8"
                                      Markdown="{Binding MarkdownText}" />
         </Grid>
     </DockPanel>

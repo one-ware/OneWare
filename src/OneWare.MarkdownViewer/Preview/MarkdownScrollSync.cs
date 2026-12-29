@@ -158,10 +158,11 @@ public sealed class MarkdownScrollSync : IDisposable
         foreach (var container in document.GetRealizedContainers())
         {
             // The block at the top of the preview
-            var top = container.TranslatePoint(default, viewer)?.Y ?? 0;
-            if (top > 0 || top + container.Bounds.Height <= 0) continue;
+            var index = document.IndexFromContainer(container);
+            if (GetBlockBounds(viewer, document, container, index) is not var (top, height)) continue;
+            if (top > 0 || top + height <= 0) continue;
 
-            var position = document.IndexFromContainer(container) - top / container.Bounds.Height;
+            var position = index - top / height;
             var offset = ScrollMap.AlignEnd(CreateMap(document).ToEditor(position), editorMaximum, viewer.Offset.Y,
                 maximum, viewer.Viewport.Height);
             if (Math.Abs(offset - _editor.VerticalOffset) >= 1) _editor.ScrollToVerticalOffset(offset);
@@ -180,12 +181,25 @@ public sealed class MarkdownScrollSync : IDisposable
         // Blocks far away have no position until they are shown
         if (document.ContainerFromIndex(index) == null) document.ScrollIntoView(index);
         if (document.ContainerFromIndex(index) is not { } container ||
-            container.TranslatePoint(default, viewer) is not { } top) return;
+            GetBlockBounds(viewer, document, container, index) is not var (top, height)) return;
 
-        var target = viewer.Offset.Y + top.Y + (position - index) * container.Bounds.Height;
+        var target = viewer.Offset.Y + top + (position - index) * height;
         var offset = ScrollMap.AlignEnd(target, viewer.Extent.Height - viewer.Viewport.Height,
             _editor.VerticalOffset, maximum, _editor.ViewportHeight);
         if (Math.Abs(offset - viewer.Offset.Y) >= 1) viewer.Offset = viewer.Offset.WithY(offset);
+    }
+
+    /// <summary>
+    /// The position of a block in the preview. The first one includes the margin of the document above it, so both sides
+    /// reach the start together.
+    /// </summary>
+    private static (double Top, double Height)? GetBlockBounds(ScrollViewer viewer, ItemsControl document,
+        Control container, int index)
+    {
+        if (container.TranslatePoint(default, viewer) is not { } position) return null;
+
+        var margin = index == 0 ? document.Margin.Top : 0;
+        return (position.Y - margin, container.Bounds.Height + margin);
     }
 
     private ScrollMap CreateMap(ItemsControl document)
