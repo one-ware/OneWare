@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <Import Project="..\..\build\props\Base.props"/>
     <Import Project="..\..\build\props\OneWare.Module.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
+
+    <PropertyGroup>
+        <Description>Output panel of OneWare Studio with colored lines, and base classes for similar panels.</Description>
+        <PackageTags>$(PackageTags);output</PackageTags>
+    </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\OneWare.Essentials\OneWare.Essentials.csproj"/>

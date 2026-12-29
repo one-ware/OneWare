@@ -4,7 +4,8 @@
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <PackageType>MSBuildSdk</PackageType>
-        <Description>MSBuild SDK for OneWare Studio plugins: defaults, host references, manifest, run and packaging</Description>
+        <Description>MSBuild SDK for OneWare Studio plugins: defaults, host references, manifest, run and packaging.</Description>
+        <PackageTags>$(PackageTags);plugin;msbuild-sdk</PackageTags>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>

@@ -2,6 +2,12 @@
     <Import Project="..\..\build\props\Base.props"/>
     <Import Project="..\..\build\props\OneWare.Module.props"/>
     <Import Project="..\..\build\props\Markdown.Avalonia.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
+
+    <PropertyGroup>
+        <Description>Settings service and settings pages of OneWare Studio. Plugins use it to extend or reuse its setting types.</Description>
+        <PackageTags>$(PackageTags);settings</PackageTags>
+    </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\OneWare.Essentials\OneWare.Essentials.csproj"/>

@@ -7,10 +7,16 @@
         <EssentialsVersion>$(StudioVersion)</EssentialsVersion>
         <Version>$(StudioVersion)</Version>
         <Authors>Hendrik Mennen</Authors>
+        <Company>ONE WARE GmbH</Company>
+        <Copyright>Copyright 2026 ONE WARE GmbH</Copyright>
         <Description>Next Generation IDE for Electronics Development</Description>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageIcon>package-icon.png</PackageIcon>
-        <PackageTags>oneware;oneware-studio</PackageTags>
+        <PackageTags>oneware;oneware-studio;ide;fpga;avalonia</PackageTags>
+        <PackageProjectUrl>https://one-ware.com/studio</PackageProjectUrl>
+        <PackageReleaseNotes>https://github.com/one-ware/OneWare/blob/main/docs/changelog.md</PackageReleaseNotes>
+        <RepositoryUrl>https://github.com/one-ware/OneWare</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
     </PropertyGroup>
 
     <ItemGroup>

@@ -1,6 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <Import Project="..\..\build\props\Base.props"/>
     <Import Project="..\..\build\props\OneWare.Module.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
+
+    <PropertyGroup>
+        <Description>OSS CAD Suite integration for OneWare Studio: synthesis with Yosys, programming with openFPGALoader, and simulation with Icarus Verilog and Verilator.</Description>
+        <PackageTags>$(PackageTags);oss-cad-suite;yosys;openfpgaloader;verilator;verilog;eda</PackageTags>
+    </PropertyGroup>
 
     <PropertyGroup>
         <Version>$(UniversalFpgaProjectSystemVersion)</Version>

@@ -30,7 +30,8 @@
     <PropertyGroup>
         <!-- PluginReferenceVerifier reads the metadata of loaded assemblies in place -->
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Description>Essentials Needed for One Ware Plugin Development</Description>
+        <Description>Base package for OneWare Studio plugins: service interfaces, models, controls and the design system.</Description>
+        <PackageTags>$(PackageTags);plugin</PackageTags>
         <Version>$(EssentialsVersion)</Version>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageReadmeFile>readme.md</PackageReadmeFile>

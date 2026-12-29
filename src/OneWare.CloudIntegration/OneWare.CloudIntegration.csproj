@@ -4,6 +4,12 @@
     <Import Project="..\..\build\props\Devlooped.CredentialManager.props"/>
     <Import Project="..\..\build\props\RestSharp.props"/>
     <Import Project="..\..\build\props\Microsoft.Bcl.Cryptography.props"/>
+    <Import Project="..\..\build\props\PackageReadme.props"/>
+
+    <PropertyGroup>
+        <Description>ONE WARE Cloud integration for OneWare Studio: sign-in, account and the connection to cloud services.</Description>
+        <PackageTags>$(PackageTags);cloud</PackageTags>
+    </PropertyGroup>
     
     <ItemGroup>
         <ProjectReference Include="..\OneWare.Essentials\OneWare.Essentials.csproj"/>

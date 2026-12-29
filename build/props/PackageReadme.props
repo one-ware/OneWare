@@ -1,0 +1,10 @@
+<Project>
+    <!-- Shared readme for the modules that are published to nuget.org and have no readme of their own -->
+    <PropertyGroup>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="$(MSBuildThisFileDirectory)..\nuget\README.md" Pack="true" PackagePath="/" Visible="false"/>
+    </ItemGroup>
+</Project>
