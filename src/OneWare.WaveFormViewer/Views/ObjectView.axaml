@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:viewModels="clr-namespace:OneWare.WaveFormViewer.ViewModels"
+             xmlns:models="clr-namespace:OneWare.WaveFormViewer.Models"
+             mc:Ignorable="d" d:DesignWidth="260" d:DesignHeight="450" x:DataType="viewModels:ObjectViewModel"
+             x:Class="OneWare.WaveFormViewer.Views.ObjectView">
+
+    <UserControl.Styles>
+        <!-- Elements that are part of the last change -->
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBrush}" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="header">
+            <TextBlock Classes="semibold" Text="{Binding Model.Signal.Name, FallbackValue='Object view'}"
+                       ToolTip.Tip="{Binding Model.Signal.Name, FallbackValue={x:Null}}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </Border>
+
+        <Panel>
+            <TextBlock Classes="muted" Margin="8" TextWrapping="Wrap" IsVisible="{Binding !HasModel}"
+                       Text="Select a record or array to see its values at the marker." />
+
+            <ListBox ItemsSource="{Binding Rows}" IsVisible="{Binding !IsTable}"
+                     Classes="transparent InvisibleSelection"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:ObjectRowModel">
+                        <Grid ColumnDefinitions="*, 8, Auto" MinHeight="20">
+                            <DockPanel Margin="{Binding Indent}">
+                                <Panel DockPanel.Dock="Left" Width="22">
+                                    <Button Classes="icon small" IsVisible="{Binding IsComposite}"
+                                            Command="{Binding $parent[UserControl].((viewModels:ObjectViewModel)DataContext).ToggleExpanded, FallbackValue={x:Null}}"
+                                            CommandParameter="{Binding}">
+                                        <Panel>
+                                            <PathIcon Classes="small" Data="{StaticResource Icon.ChevronRight}"
+                                                      IsVisible="{Binding !IsExpanded}" />
+                                            <PathIcon Classes="small" Data="{StaticResource Icon.ChevronDown}"
+                                                      IsVisible="{Binding IsExpanded}" />
+                                        </Panel>
+                                    </Button>
+                                </Panel>
+                                <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Signal.Name}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Grid.Column="2" Classes="mono" Classes.changed="{Binding IsChanged}"
+                                       Text="{Binding Value}" ToolTip.Tip="{Binding Value}" MaxWidth="180"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <ListBox ItemsSource="{Binding TableRows}" IsVisible="{Binding IsTable}"
+                     Classes="transparent InvisibleSelection"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="viewModels:ObjectTableRow">
+                        <StackPanel Orientation="Horizontal" MinHeight="20">
+                            <TextBlock Classes="mono muted" Width="60" Text="{Binding Label}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <ItemsControl ItemsSource="{Binding Cells}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ObjectRowModel">
+                                        <TextBlock Classes="mono" Classes.changed="{Binding IsChanged}"
+                                                   Width="{Binding $parent[UserControl].((viewModels:ObjectViewModel)DataContext).CellWidth, FallbackValue=40}"
+                                                   Text="{Binding Value}" ToolTip.Tip="{Binding Signal.Name}"
+                                                   TextAlignment="Right" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Panel>
+    </DockPanel>
+</UserControl>

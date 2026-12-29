@@ -11,6 +11,11 @@ public class VcdDefinition : IScopeHolder
     /// </summary>
     internal Lock DataLock { get; init; } = new();
 
+    /// <summary>
+    ///     Is increased when changes are added to the signals.
+    /// </summary>
+    internal int DataRevision { get; set; }
+
     public IScopeHolder? Parent => null;
     public List<VcdScope> Scopes { get; } = new();
     public List<IVcdSignal> Signals { get; } = new();

@@ -23,6 +23,17 @@ public abstract class VcdSignalBase : IVcdSignal
     }
 
     public List<long> ChangeTimes { get; }
+
+    /// <summary>
+    ///     Units of the values, from the smallest to the largest. Is empty if the values have no unit.
+    /// </summary>
+    public IReadOnlyList<VcdUnit> Units { get; internal init; } = [];
+
+    /// <summary>
+    ///     Indices of the change times. The caller holds the lock.
+    /// </summary>
+    internal List<int> TimeIndices => ChangeTimeOffsets;
+
     public abstract Type ValueType { get; }
     public VcdLineType Type { get; }
     public int BitWidth { get; }

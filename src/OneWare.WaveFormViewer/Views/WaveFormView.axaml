@@ -7,6 +7,7 @@
              xmlns:controls="clr-namespace:OneWare.WaveFormViewer.Controls"
              xmlns:converters="clr-namespace:OneWare.Essentials.Converters;assembly=OneWare.Essentials"
              xmlns:controls1="clr-namespace:OneWare.Essentials.Controls;assembly=OneWare.Essentials"
+             xmlns:views="clr-namespace:OneWare.WaveFormViewer.Views"
              xmlns:enums="clr-namespace:OneWare.WaveFormViewer.Enums"
              xmlns:behaviors="clr-namespace:OneWare.WaveFormViewer.Behaviors"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="450" x:DataType="viewModels:WaveFormViewModel"
@@ -59,7 +60,15 @@
                           CommandParameter="{Binding $self}" />
             </MenuItem>
             <Separator />
+            <MenuItem Header="Show in Object View" IsVisible="{Binding IsComposite}"
+                      Command="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).ShowInObjectView, FallbackValue={x:Null}}"
+                      CommandParameter="{Binding}">
+                <MenuItem.Icon>
+                    <PathIcon Data="{StaticResource Icon.ListBulleted}" />
+                </MenuItem.Icon>
+            </MenuItem>
             <MenuItem Header="Add Separator Above..." IsVisible="{Binding !HasSeparator}"
+                      IsEnabled="{Binding IsRoot}"
                       Command="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).EditSeparatorDialogAsync, FallbackValue={x:Null}}"
                       CommandParameter="{Binding $self}" />
             <MenuItem Header="Rename Separator..." IsVisible="{Binding HasSeparator}"
@@ -69,7 +78,7 @@
                       Command="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).RemoveSeparators, FallbackValue={x:Null}}"
                       CommandParameter="{Binding}" />
             <Separator />
-            <MenuItem Header="Remove Signal" InputGesture="Delete"
+            <MenuItem Header="Remove Signal" InputGesture="Delete" IsEnabled="{Binding IsRoot}"
                       Command="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).RemoveSignals, FallbackValue={x:Null}}"
                       CommandParameter="{Binding}">
                 <MenuItem.Icon>
@@ -99,10 +108,13 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition MinWidth="150" Width="150" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" MinWidth="100" />
+            <ColumnDefinition Width="Auto" />
+            <!-- Object view, the width is set in the code -->
+            <ColumnDefinition Width="0" />
         </Grid.ColumnDefinitions>
 
-        <Border Grid.Row="0" Grid.Column="0" Height="30" Grid.ColumnSpan="3"
+        <Border Grid.Row="0" Grid.Column="0" Height="30" Grid.ColumnSpan="5"
                 Classes="header" Padding="0">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Classes="ToolBar">
@@ -178,6 +190,10 @@
                         </Button.Flyout>
                         <PathIcon Data="{StaticResource Icon.Camera}" />
                     </Button>
+                    <ToggleButton IsChecked="{Binding IsObjectViewVisible}" IsVisible="{Binding CanShowObjectView}"
+                                  ToolTip.Tip="Object view: shows all values of a record or array at the marker">
+                        <PathIcon Data="{StaticResource Icon.ListBulleted}" />
+                    </ToggleButton>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Classes="ToolBar">
@@ -243,9 +259,23 @@
                                 <ColumnDefinition Width="5" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Signal.Name}"
-                                       ToolTip.Tip="{Binding Signal.Name}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis"
+                            <DockPanel VerticalAlignment="Center" Margin="{Binding Indent}">
+                                <Button DockPanel.Dock="Left" Classes="icon small" Margin="0 0 2 0"
+                                        IsVisible="{Binding CanExpand}" Focusable="False"
+                                        ToolTip.Tip="Show or hide the elements"
+                                        Command="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).ToggleExpanded, FallbackValue={x:Null}}"
+                                        CommandParameter="{Binding}">
+                                    <Panel>
+                                        <PathIcon Classes="small" Data="{StaticResource Icon.ChevronRight}"
+                                                  IsVisible="{Binding !IsExpanded}" />
+                                        <PathIcon Classes="small" Data="{StaticResource Icon.ChevronDown}"
+                                                  IsVisible="{Binding IsExpanded}" />
+                                    </Panel>
+                                </Button>
+                                <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding DisplayName}"
+                                           ToolTip.Tip="{Binding Signal.Name}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" MaxWidth="150"
                                        FontFamily="{DynamicResource EditorFont}"
                                        ToolTip.Tip="{Binding MarkerValue}" Text="{Binding MarkerValue}"
                                        FontWeight="Bold" Foreground="{DynamicResource ThemeAccentBrush}"
@@ -301,6 +331,13 @@
         <controls:WaveFormEffects Name="SimulatorEffectsRenderer" VerticalAlignment="Stretch"
                                   IsHitTestVisible="False" Margin="0 0 1 0"
                                   HorizontalAlignment="Stretch" Grid.Row="2" Grid.Column="2" />
+
+        <GridSplitter Name="ObjectViewSplitter" Grid.Row="1" Grid.RowSpan="3" Grid.Column="3" Width="4"
+                      Background="{DynamicResource ThemeBackgroundBrush}"
+                      IsVisible="{Binding IsObjectViewVisible}" />
+
+        <views:ObjectView Grid.Row="1" Grid.RowSpan="3" Grid.Column="4" DataContext="{Binding ObjectView}"
+                          IsVisible="{Binding $parent[UserControl].((viewModels:WaveFormViewModel)DataContext).IsObjectViewVisible, FallbackValue=False}" />
 
         <Border Grid.Column="2" Grid.Row="3" Background="{DynamicResource ThemeBackgroundBrush}">
             <ScrollBar AllowAutoHide="False" Orientation="Horizontal"

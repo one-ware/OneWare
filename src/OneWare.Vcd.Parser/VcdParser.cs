@@ -323,7 +323,7 @@ public static partial class VcdParser
     ///     Creates the signal class that fits to the type. The signal is not added to the definition.
     /// </summary>
     internal static VcdSignalBase CreateSignal(VcdDefinition definition, VcdLineType type, int bitWidth, string id,
-        string name)
+        string name, IReadOnlyList<VcdUnit>? units = null)
     {
         var times = definition.ChangeTimes;
         var dataLock = definition.DataLock;
@@ -334,7 +334,7 @@ public static partial class VcdParser
             VcdLineType.Real => new VcdSignal<double>(times, type, 64, id, name, dataLock),
             VcdLineType.String => new VcdSignal<string>(times, type, 1, id, name, dataLock),
             _ when bitWidth == 1 => new VcdSignal<StdLogic>(times, type, bitWidth, id, name, dataLock),
-            _ => new VcdVectorSignal(times, type, bitWidth, id, name, dataLock)
+            _ => new VcdVectorSignal(times, type, bitWidth, id, name, dataLock) { Units = units ?? [] }
         };
     }
 

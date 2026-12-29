@@ -12,6 +12,13 @@ namespace OneWare.WaveFormViewer.Models;
 
 public partial class WaveModel : ObservableObject
 {
+    public const double IndentWidth = 12;
+
+    /// <summary>
+    ///     Larger arrays can only be shown in the object view.
+    /// </summary>
+    public const int MaxExpandableElements = 1024;
+
     private bool _automaticFixedPointShift;
 
     private WaveDataType _dataType;
@@ -20,10 +27,13 @@ public partial class WaveModel : ObservableObject
 
     private string? _markerValue;
 
-    public WaveModel(IVcdSignal signal, IBrush waveBrush)
+    public WaveModel(IVcdSignal signal, IBrush waveBrush, WaveModel? parent = null, string? label = null)
     {
         Signal = signal;
         WaveBrush = waveBrush;
+        Parent = parent;
+        Level = parent == null ? 0 : parent.Level + 1;
+        DisplayName = label ?? signal.Name;
 
         if (signal.BitWidth == 1)
         {
@@ -78,6 +88,29 @@ public partial class WaveModel : ObservableObject
     }
 
     public IVcdSignal Signal { get; }
+
+    /// <summary>
+    ///     The record or array this row was expanded from, or <see langword="null" />.
+    /// </summary>
+    public WaveModel? Parent { get; }
+
+    public int Level { get; }
+    public bool IsRoot => Parent == null;
+    public Thickness Indent => new(Level * IndentWidth, 0, 0, 0);
+    public string DisplayName { get; }
+    public bool IsComposite => Signal is VcdCompositeSignal;
+    public bool CanExpand => Signal is VcdCompositeSignal { Elements.Count: <= MaxExpandableElements };
+
+    /// <summary>
+    ///     Rows of the elements. They are created when the row is expanded for the first time.
+    /// </summary>
+    internal IReadOnlyList<WaveModel>? Children { get; set; }
+
+    public bool IsExpanded
+    {
+        get;
+        internal set => SetProperty(ref field, value);
+    }
 
     /// <summary>
     ///     Label of a separator bar shown above this signal. <see langword="null" /> means no separator.

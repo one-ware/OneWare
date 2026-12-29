@@ -18,4 +18,9 @@ public class VcdContextSignal(string id, WaveDataType dataType, bool automaticFi
     public int FixedPointShift { get; } = fixedPointShift;
 
     public string? SeparatorLabel { get; init; }
+
+    /// <summary>
+    ///     Whether the elements of a record or array are shown.
+    /// </summary>
+    public bool IsExpanded { get; init; }
 }

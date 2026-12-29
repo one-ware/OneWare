@@ -196,14 +196,13 @@ internal sealed class GhwReader(string path) : IWaveformReader
                 return new GhwScalar(GhwScalarKind.F64, []);
             case TypeKind.P32 or TypeKind.P64:
             {
-                var units = ReadSmallCount(stream);
-                for (var i = 0; i < units; i++)
-                {
-                    ReadString(stream);
-                    stream.ReadSigned();
-                }
+                var units = new VcdUnit[ReadSmallCount(stream)];
+                for (var i = 0; i < units.Length; i++) units[i] = new VcdUnit(ReadString(stream), stream.ReadSigned());
 
-                return new GhwScalar(kind == TypeKind.P32 ? GhwScalarKind.I32 : GhwScalarKind.I64, []);
+                return new GhwScalar(kind == TypeKind.P32 ? GhwScalarKind.I32 : GhwScalarKind.I64, [])
+                {
+                    Units = units.Where(x => x.Factor > 0).OrderBy(x => x.Factor).ToArray()
+                };
             }
             case TypeKind.Array:
             {
@@ -355,13 +354,17 @@ internal sealed class GhwReader(string path) : IWaveformReader
         }
     }
 
-    private void AddSignal(GhwStream stream, VcdDefinition definition, IScopeHolder scope, string name, GhwType type)
+    /// <summary>
+    ///     Adds the signal to the scope. Records and arrays are added as signal, and as scope with their elements. Returns
+    ///     <see langword="null" /> if the signal has no elements.
+    /// </summary>
+    private IVcdSignal? AddSignal(GhwStream stream, VcdDefinition definition, IScopeHolder scope, string name,
+        GhwType type)
     {
         switch (type)
         {
             case GhwScalar scalar:
-                AddOutput(definition, scope, name, scalar, [ReadElement(stream, scalar)]);
-                break;
+                return AddOutput(definition, scope, name, scalar, [ReadElement(stream, scalar)]);
             case GhwArraySubtype { Element: GhwScalar { IsLogic: true } element, Ranges: [var range] }:
             {
                 if (range.Length > _elementTypes.Length)
@@ -369,32 +372,53 @@ internal sealed class GhwReader(string path) : IWaveformReader
 
                 var elements = new int[range.Length];
                 for (var i = 0; i < elements.Length; i++) elements[i] = ReadElement(stream, element);
-                if (elements.Length > 0)
-                    AddOutput(definition, scope, $"{name}[{range.Left}:{range.Right}]", element, elements);
-                break;
+                return elements.Length > 0
+                    ? AddOutput(definition, scope, $"{name}[{range.Left}:{range.Right}]", element, elements)
+                    : null;
             }
             case GhwArraySubtype array:
             {
                 var newScope = new VcdScope(scope, name);
                 scope.Scopes.Add(newScope);
-                AddArrayElements(stream, definition, newScope, name, array, 0, "");
-                break;
+                var elements = new List<VcdCompositeElement>();
+                AddArrayElements(stream, definition, newScope, name, array, 0, "", elements);
+                var rowLength = array.Ranges.Length > 1 ? (int)array.Ranges[^1].Length : 0;
+                return AddComposite(definition, scope, newScope, true, rowLength, elements);
             }
             case GhwRecord record:
             {
                 var newScope = new VcdScope(scope, name);
                 scope.Scopes.Add(newScope);
+                var elements = new List<VcdCompositeElement>();
                 foreach (var (fieldName, fieldType) in record.Fields)
-                    AddSignal(stream, definition, newScope, $"{name}.{fieldName}", fieldType);
-                break;
+                    if (AddSignal(stream, definition, newScope, $"{name}.{fieldName}", fieldType) is { } field)
+                        elements.Add(new VcdCompositeElement(field.Name[(name.Length + 1)..], field));
+                return AddComposite(definition, scope, newScope, false, 0, elements);
             }
             default:
                 throw new InvalidDataException($"Signal {name} has no bounds in GHW file");
         }
     }
 
+    private static VcdCompositeSignal? AddComposite(VcdDefinition definition, IScopeHolder scope, VcdScope elementScope,
+        bool isArray, int rowLength, IReadOnlyList<VcdCompositeElement> elements)
+    {
+        if (elements.Count == 0) return null;
+
+        // The path does not change when the simulation is started again, unlike the numbers of the elements
+        var id = elementScope.Name;
+        for (var parent = scope; parent is VcdScope parentScope; parent = parentScope.Parent)
+            id = $"{parentScope.Name}/{id}";
+        while (definition.SignalRegister.ContainsKey(id)) id += "'";
+
+        var signal = new VcdCompositeSignal(definition, id, elementScope.Name, isArray, rowLength, elements);
+        definition.SignalRegister.Add(id, signal);
+        scope.Signals.Add(signal);
+        return signal;
+    }
+
     private void AddArrayElements(GhwStream stream, VcdDefinition definition, IScopeHolder scope, string name,
-        GhwArraySubtype array, int dimension, string indices)
+        GhwArraySubtype array, int dimension, string indices, List<VcdCompositeElement> elements)
     {
         var range = array.Ranges[dimension];
         for (var i = 0L; i < range.Length; i++)
@@ -406,9 +430,9 @@ internal sealed class GhwReader(string path) : IWaveformReader
             var allIndices = dimension == 0 ? text : $"{indices},{text}";
 
             if (dimension + 1 < array.Ranges.Length)
-                AddArrayElements(stream, definition, scope, name, array, dimension + 1, allIndices);
-            else
-                AddSignal(stream, definition, scope, $"{name}({allIndices})", array.Element);
+                AddArrayElements(stream, definition, scope, name, array, dimension + 1, allIndices, elements);
+            else if (AddSignal(stream, definition, scope, $"{name}({allIndices})", array.Element) is { } element)
+                elements.Add(new VcdCompositeElement($"({allIndices})", element));
         }
     }
 
@@ -420,7 +444,7 @@ internal sealed class GhwReader(string path) : IWaveformReader
         return element;
     }
 
-    private void AddOutput(VcdDefinition definition, IScopeHolder scope, string name, GhwScalar type, int[] elements)
+    private IVcdSignal AddOutput(VcdDefinition definition, IScopeHolder scope, string name, GhwScalar type, int[] elements)
     {
         var id = GetId(elements);
         if (definition.SignalRegister.TryGetValue(id, out var existing))
@@ -435,7 +459,7 @@ internal sealed class GhwReader(string path) : IWaveformReader
             if (existing != null)
             {
                 scope.Signals.Add(existing);
-                return;
+                return existing;
             }
         }
 
@@ -448,13 +472,14 @@ internal sealed class GhwReader(string path) : IWaveformReader
             _ => (VcdLineType.String, 1)
         };
 
-        var signal = VcdParser.CreateSignal(definition, lineType, bitWidth, id, name);
+        var signal = VcdParser.CreateSignal(definition, lineType, bitWidth, id, name, type.Units);
         definition.SignalRegister.Add(id, signal);
         scope.Signals.Add(signal);
 
         var output = new Output(signal, _outputs.Count, type, elements);
         _outputs.Add(output);
         foreach (var element in elements) (_outputsByElement[element] ??= []).Add(output);
+        return signal;
     }
 
     private static string GetId(int[] elements)

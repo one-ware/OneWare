@@ -419,6 +419,7 @@ internal sealed class FstReader(string path) : IWaveformReader
         }
 
         var signalCount = checked((int)ReadVarUInt(stream));
+        if (signalCount > _lengths.Length) throw new InvalidDataException("Invalid number of signals in FST file");
         var chainStart = stream.Position;
         var packType = stream.ReadByte();
         var (positions, lengths) = ReadChainIndex(stream, block, chainStart, signalCount);
@@ -482,7 +483,6 @@ internal sealed class FstReader(string path) : IWaveformReader
         stream.Position = indexStart;
         var reader = new FstDataReader(ReadBytes(stream, indexSize));
 
-        // Damaged files can not lead to a huge allocation, as each signal needs memory in the geometry block as well
         var positions = new long[signalCount];
         var lengths = new long[signalCount];
         var aliases = new int[signalCount]; // Number of the other signal + 1

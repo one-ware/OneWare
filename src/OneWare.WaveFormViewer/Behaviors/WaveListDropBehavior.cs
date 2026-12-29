@@ -40,7 +40,8 @@ public class WaveListDropBehavior : DropHandlerBase
         var sourceIndex = items.IndexOf(sourceItem);
         var targetIndex = items.IndexOf(targetItem);
 
-        if (sourceIndex < 0 || targetIndex < 0) return false;
+        // The elements of records and arrays stay together
+        if (sourceIndex < 0 || targetIndex < 0 || !sourceItem.IsRoot) return false;
 
         switch (e.DragEffects)
         {
@@ -50,11 +51,12 @@ public class WaveListDropBehavior : DropHandlerBase
             }
             case DragDropEffects.Move:
             {
-                if (bExecute) MoveItem(items, sourceIndex, targetIndex);
+                if (bExecute) vm.MoveSignal(sourceItem, targetItem);
                 return true;
             }
             case DragDropEffects.Link:
             {
+                if (sourceItem.IsExpanded || targetItem.IsExpanded || !targetItem.IsRoot) return false;
                 if (bExecute) SwapItem(items, sourceIndex, targetIndex);
                 return true;
             }

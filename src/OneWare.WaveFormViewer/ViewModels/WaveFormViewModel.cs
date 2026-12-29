@@ -42,12 +42,51 @@ public class WaveFormViewModel : ObservableObject
     public int MinZoomLevel { get; } = -2;
     public int MaxZoomLevel { get; private set; } = 1;
 
+    public WaveFormViewModel()
+    {
+        Signals.CollectionChanged += (_, _) =>
+        {
+            if (ObjectView.Model is { } model && !Signals.Contains(model)) ObjectView.Model = null;
+            UpdateObjectView();
+            OnPropertyChanged(nameof(CanShowObjectView));
+        };
+    }
+
+    /// <summary>
+    ///     All rows, including the elements of expanded records and arrays.
+    /// </summary>
     public ObservableCollection<WaveModel> Signals { get; } = [];
+
+    /// <summary>
+    ///     The added signals, without the elements of expanded records and arrays.
+    /// </summary>
+    public IEnumerable<WaveModel> RootSignals => Signals.Where(x => x.IsRoot);
 
     public WaveModel? SelectedSignal
     {
         get => _selectedSignal;
-        set => SetProperty(ref _selectedSignal, value);
+        set
+        {
+            if (SetProperty(ref _selectedSignal, value)) UpdateObjectView();
+        }
+    }
+
+    public ObjectViewModel ObjectView { get; } = new();
+
+    /// <summary>
+    ///     Whether there are records or arrays for the object view, or it has to be closed.
+    /// </summary>
+    public bool CanShowObjectView => IsObjectViewVisible || Signals.Any(x => x.IsComposite);
+
+    public bool IsObjectViewVisible
+    {
+        get;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            UpdateObjectView();
+            OnPropertyChanged(nameof(CanShowObjectView));
+        }
     }
 
     public ObservableCollection<WaveModel> SelectedSignals { get; } = [];
@@ -225,6 +264,7 @@ public class WaveFormViewModel : ObservableObject
     private void SetSignalMarkerValues(long offset)
     {
         foreach (var s in Signals) SetSignalMarkerValue(s, offset);
+        ObjectView.SetTime(offset);
     }
 
     private void SetSignalMarkerValue(WaveModel model, long offset)
@@ -262,18 +302,130 @@ public class WaveFormViewModel : ObservableObject
 
     public WaveModel AddSignal(IVcdSignal signal)
     {
-        var waveModel = new WaveModel(signal, WaveColors[Signals.Count % WaveColors.Length]);
-        SetSignalMarkerValue(waveModel, MarkerOffset);
+        var waveModel = new WaveModel(signal, WaveColors[RootSignals.Count() % WaveColors.Length]);
         Signals.Add(waveModel);
-
-        waveModel.WhenValueChanged(x => x.DataType).Subscribe(_ => { SetSignalMarkerValue(waveModel, MarkerOffset); });
-
+        InitializeModel(waveModel);
         return waveModel;
     }
 
+    private void InitializeModel(WaveModel model)
+    {
+        model.WhenValueChanged(x => x.DataType).Subscribe(dataType =>
+        {
+            SetSignalMarkerValue(model, MarkerOffset);
+            if (ObjectView.Model == model) ObjectView.Refresh();
+
+            foreach (var child in model.Children ?? [])
+                if (child.AvailableDataTypes.Contains(dataType))
+                    child.DataType = dataType;
+        });
+    }
+
+    /// <summary>
+    ///     Removes a signal with its elements. A single element of a record or array can not be removed.
+    /// </summary>
     public void RemoveSignal(WaveModel model)
     {
+        if (!model.IsRoot) return;
+        RemoveChildRows(model);
         Signals.Remove(model);
+    }
+
+    /// <summary>
+    ///     Shows or hides the elements of a record or array below its row.
+    /// </summary>
+    public void ToggleExpanded(WaveModel model)
+    {
+        if (!model.CanExpand || !Signals.Contains(model)) return;
+
+        model.IsExpanded = !model.IsExpanded;
+        if (model.IsExpanded) InsertChildRows(model);
+        else RemoveChildRows(model);
+    }
+
+    private void InsertChildRows(WaveModel model)
+    {
+        if (model.Children == null)
+        {
+            model.Children = ((VcdCompositeSignal)model.Signal).Elements
+                .Select(x => new WaveModel(x.Signal, model.WaveBrush, model, x.Label)).ToArray();
+            foreach (var child in model.Children)
+            {
+                if (child.AvailableDataTypes.Contains(model.DataType) && child.Signal.Type != VcdLineType.Real)
+                    child.DataType = model.DataType;
+                InitializeModel(child);
+            }
+        }
+
+        var index = Signals.IndexOf(model) + 1;
+        foreach (var child in model.Children)
+        {
+            SetSignalMarkerValue(child, MarkerOffset);
+            Signals.Insert(index, child);
+            if (child.IsExpanded) InsertChildRows(child);
+            index += GetRowCount(child);
+        }
+    }
+
+    private void RemoveChildRows(WaveModel model)
+    {
+        var index = Signals.IndexOf(model);
+        if (index < 0) return;
+        for (var i = index + GetRowCount(model) - 1; i > index; i--) Signals.RemoveAt(i);
+    }
+
+    /// <summary>
+    ///     Returns the number of rows of a signal, including its visible elements.
+    /// </summary>
+    private int GetRowCount(WaveModel model)
+    {
+        var index = Signals.IndexOf(model);
+        var end = index + 1;
+        while (end < Signals.Count && Signals[end].Level > model.Level) end++;
+        return end - index;
+    }
+
+    /// <summary>
+    ///     Moves a signal with its elements to the position of <paramref name="target" />.
+    /// </summary>
+    public void MoveSignal(WaveModel model, WaveModel target)
+    {
+        while (target.Parent != null) target = target.Parent;
+        if (!model.IsRoot || model == target) return;
+
+        var sourceIndex = Signals.IndexOf(model);
+        var targetIndex = Signals.IndexOf(target);
+        if (sourceIndex < 0 || targetIndex < 0) return;
+
+        var count = GetRowCount(model);
+        if (sourceIndex < targetIndex)
+        {
+            var end = targetIndex + GetRowCount(target) - 1;
+            for (var i = 0; i < count; i++) Signals.Move(sourceIndex, end);
+        }
+        else
+        {
+            for (var i = 0; i < count; i++) Signals.Move(sourceIndex + i, targetIndex + i);
+        }
+    }
+
+    /// <summary>
+    ///     Opens the object view with a record or array.
+    /// </summary>
+    public void ShowInObjectView(WaveModel model)
+    {
+        IsObjectViewVisible = true;
+        ObjectView.Model = model;
+    }
+
+    private void UpdateObjectView()
+    {
+        if (!IsObjectViewVisible) return;
+
+        // Keeps the last record or array when another signal is selected
+        var model = SelectedSignal is { IsComposite: false } ? SelectedSignal.Parent : SelectedSignal;
+        if (model != null && !Signals.Contains(model)) model = null;
+        ObjectView.Model = model ?? ObjectView.Model ?? Signals.FirstOrDefault(x => x.IsComposite);
     }
 
     /// <summary>

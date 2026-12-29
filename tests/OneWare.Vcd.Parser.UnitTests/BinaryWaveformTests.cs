@@ -92,6 +92,56 @@ public class BinaryWaveformTests
     }
 
     [Fact]
+    public async Task Ghw_RecordsAndArraysAreSignals()
+    {
+        var file = await SignalAssert.LoadAsync(SignalAssert.GetAssetPath("types.ghw"));
+        var signals = SignalAssert.GetSignalsByPath(file);
+
+        var record = Assert.IsType<VcdCompositeSignal>(signals["types_tb/rec"]);
+        Assert.False(record.IsArray);
+        Assert.Equal(["valid", "data[6:0]", "cnt"], record.Elements.Select(x => x.Label));
+        Assert.Same(signals["types_tb/rec/rec.valid"], record.Elements[0].Signal);
+        Assert.Same(record, file.Definition.SignalRegister["types_tb/rec"]);
+
+        var memory = Assert.IsType<VcdCompositeSignal>(signals["types_tb/mem"]);
+        Assert.True(memory.IsArray);
+        Assert.Equal(["(0)", "(1)", "(2)"], memory.Elements.Select(x => x.Label));
+
+        // Records inside of an array
+        var records = Assert.IsType<VcdCompositeSignal>(signals["types_tb/recs"]);
+        Assert.All(records.Elements, x => Assert.IsType<VcdCompositeSignal>(x.Signal));
+
+        foreach (var composite in signals.Values.OfType<VcdCompositeSignal>())
+        {
+            var times = GetTimes(composite);
+            Assert.Equal(composite.Elements.SelectMany(x => GetTimes(x.Signal)).Distinct().Order(), times);
+            Assert.Equal(-1, composite.FindIndex(-1));
+            for (var i = 0; i < times.Count; i++) Assert.Equal(i, composite.FindIndex(times[i]));
+        }
+
+        return;
+
+        static List<long> GetTimes(IVcdSignal signal)
+        {
+            var result = new List<long>();
+            for (var i = 0; signal.GetChangeTimeFromIndex(i) is var time and < long.MaxValue; i++)
+                if (result.Count == 0 || result[^1] != time)
+                    result.Add(time);
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task Ghw_PhysicalTypesHaveUnits()
+    {
+        var signals = await LoadAsync("types.ghw");
+
+        var units = Assert.IsAssignableFrom<VcdSignalBase>(signals["types_tb/t"]).Units;
+        Assert.Contains(new VcdUnit("ns", 1_000_000), units);
+        Assert.Empty(Assert.IsAssignableFrom<VcdSignalBase>(signals["types_tb/i"]).Units);
+    }
+
+    [Fact]
     public async Task Ghw_PortsKeepTheirName()
     {
         var file = await SignalAssert.LoadAsync(SignalAssert.GetAssetPath("types.ghw"));

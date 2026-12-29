@@ -29,6 +29,11 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
     private VcdContext? _lastContext;
 
+    /// <summary>
+    ///     A file that did not change for this time is complete.
+    /// </summary>
+    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(1);
+
     private int _loadingThreads;
 
     private IWaveformReader? _reader;
@@ -139,14 +144,17 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
         IsLoading = true;
         _cancellationTokenSource = new CancellationTokenSource();
+        var token = _cancellationTokenSource.Token;
 
         Scopes.Clear();
 
         try
         {
             var live = _isLiveExecution;
-            var token = _cancellationTokenSource.Token;
-            LoadingFailed = !await LoadInternalAsync(definitionLoaded, token);
+            var isLoaded = await LoadInternalAsync(definitionLoaded, token);
+            // The file was closed or is loaded again, so this must not change the state anymore
+            token.ThrowIfCancellationRequested();
+            LoadingFailed = !isLoaded;
 
             WaveFormViewer.LoadingMarkerOffset = long.MaxValue;
 
@@ -165,8 +173,18 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         }
         catch (Exception e)
         {
+            if (token.IsCancellationRequested) return false;
+
+            // FST and GHW files can not be read before the simulator has finished them
+            if (e is InvalidDataException && IsBeingWritten())
+            {
+                _ = LoadAgainAsync(token);
+                return false;
+            }
+
             ContainerLocator.Container.Resolve<ILogger>().Error(e.Message, e);
             LoadingFailed = true;
+            _isLiveExecution = false;
             WaveFormViewer.LoadingMarkerOffset = long.MaxValue;
             SetTitle(0);
         }
@@ -181,6 +199,17 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         await Task.Delay(200);
 
         return true;
+    }
+
+    private bool IsBeingWritten()
+    {
+        return File.Exists(FullPath) && DateTime.UtcNow - File.GetLastWriteTimeUtc(FullPath) < WriteTimeout;
+    }
+
+    private async Task LoadAgainAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(WriteTimeout, CancellationToken.None);
+        if (!cancellationToken.IsCancellationRequested) await LoadAsync();
     }
 
     private async Task<bool> LoadInternalAsync(TaskCompletionSource definitionLoaded,
@@ -226,7 +255,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
 
         if (context?.OpenSignals is null)
         {
-            var currentSignals = WaveFormViewer.Signals.ToArray();
+            var currentSignals = WaveFormViewer.RootSignals.ToArray();
             WaveFormViewer.Signals.Clear();
             foreach (var signal in currentSignals)
                 if (_vcdFile.Definition.SignalRegister.TryGetValue(signal.Signal.Id, out var vcdSignal))
@@ -236,6 +265,7 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
                     model.AutomaticFixedPointShift = signal.AutomaticFixedPointShift;
                     model.FixedPointShift = signal.FixedPointShift;
                     model.SeparatorLabel = signal.SeparatorLabel;
+                    if (signal.IsExpanded) WaveFormViewer.ToggleExpanded(model);
                 }
         }
         else
@@ -318,16 +348,18 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
             model.AutomaticFixedPointShift = signal.AutomaticFixedPointShift;
             model.FixedPointShift = signal.FixedPointShift;
             model.SeparatorLabel = signal.SeparatorLabel;
+            if (signal.IsExpanded) WaveFormViewer.ToggleExpanded(model);
         }
     }
 
     private VcdContext CreateContext()
     {
-        return new VcdContext(WaveFormViewer.Signals.Select(x =>
+        return new VcdContext(WaveFormViewer.RootSignals.Select(x =>
                 new VcdContextSignal(x.Signal.Id, x.DataType, x.AutomaticFixedPointShift, x.FixedPointShift)
                 {
                     Name = x.Signal.Name,
-                    SeparatorLabel = x.SeparatorLabel
+                    SeparatorLabel = x.SeparatorLabel,
+                    IsExpanded = x.IsExpanded
                 })
             .ToArray());
     }
@@ -439,14 +471,17 @@ public class VcdViewModel : ExtendedDocument, IStreamableDocument
         if (_lastContext?.OpenSignals == null) return true;
         var openSignalsContext = _lastContext.OpenSignals.ToArray();
 
-        if (openSignalsContext.Length != WaveFormViewer.Signals.Count) return true;
+        var signals = WaveFormViewer.RootSignals.ToArray();
+
+        if (openSignalsContext.Length != signals.Length) return true;
 
         for (var i = 0; i < openSignalsContext.Length; i++)
-            if (openSignalsContext[i].Id != WaveFormViewer.Signals[i].Signal.Id ||
-                openSignalsContext[i].DataType != WaveFormViewer.Signals[i].DataType
-                || openSignalsContext[i].AutomaticFixedPointShift != WaveFormViewer.Signals[i].AutomaticFixedPointShift
-                || openSignalsContext[i].FixedPointShift != WaveFormViewer.Signals[i].FixedPointShift
-                || openSignalsContext[i].SeparatorLabel != WaveFormViewer.Signals[i].SeparatorLabel)
+            if (openSignalsContext[i].Id != signals[i].Signal.Id ||
+                openSignalsContext[i].DataType != signals[i].DataType
+                || openSignalsContext[i].AutomaticFixedPointShift != signals[i].AutomaticFixedPointShift
+                || openSignalsContext[i].FixedPointShift != signals[i].FixedPointShift
+                || openSignalsContext[i].SeparatorLabel != signals[i].SeparatorLabel
+                || openSignalsContext[i].IsExpanded != signals[i].IsExpanded)
                 return true;
         return false;
     }

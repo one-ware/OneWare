@@ -10,13 +10,64 @@ namespace OneWare.WaveFormViewer;
 
 public static class SignalConverter
 {
+    /// <summary>
+    ///     Records and arrays are cut off after this number of characters.
+    /// </summary>
+    private const int MaxCompositeLength = 300;
+
     public static string ConvertSignal(object input, WaveModel model)
+    {
+        if (input is VcdCompositeValue composite) return ConvertComposite(composite, model.DataType);
+
+        return Convert(input, model.Signal, model.DataType, model.FixedPointShift);
+    }
+
+    /// <summary>
+    ///     Converts the value of a signal that is part of a record or array. <paramref name="dataType" /> is only used for
+    ///     vectors.
+    /// </summary>
+    public static string ConvertElement(IVcdSignal signal, long time, WaveDataType dataType)
+    {
+        var value = signal.GetValueFromOffset(time) ?? StdLogic.U;
+        if (value is VcdCompositeValue composite) return ConvertComposite(composite, dataType);
+
+        if (signal.Type == VcdLineType.Real) dataType = WaveDataType.SignedDecimal;
+        else if (signal.BitWidth == 1) dataType = WaveDataType.Binary;
+        return Convert(value, signal, dataType, 0);
+    }
+
+    private static string ConvertComposite(VcdCompositeValue value, WaveDataType dataType)
+    {
+        var result = new StringBuilder();
+        Append(value.Signal);
+        if (result.Length > MaxCompositeLength) result.Remove(MaxCompositeLength, result.Length - MaxCompositeLength).Append('…');
+        return result.ToString();
+
+        void Append(VcdCompositeSignal signal)
+        {
+            result.Append('(');
+            for (var i = 0; i < signal.Elements.Count && result.Length <= MaxCompositeLength; i++)
+            {
+                var (label, element) = signal.Elements[i];
+                if (i > 0) result.Append(", ");
+                // The range of vectors is not needed to understand the value
+                if (!signal.IsArray) result.Append(label.Split('[')[0]).Append(": ");
+
+                if (element is VcdCompositeSignal composite) Append(composite);
+                else result.Append(ConvertElement(element, value.Time, dataType));
+            }
+
+            result.Append(')');
+        }
+    }
+
+    private static string Convert(object input, IVcdSignal signal, WaveDataType dataType, int fixedPointShift)
     {
         var bits = GetBits(input);
 
         if (bits == null) return input.ToString() ?? "error";
 
-        switch (model.DataType)
+        switch (dataType)
         {
             case WaveDataType.Binary:
                 return bits;
@@ -25,8 +76,8 @@ public static class SignalConverter
 
                 if (input is float or double) return input.ToString() ?? "error";
                 var resultUnsigned = ConvertToUnsignedInt(bits);
-                if (model.FixedPointShift != 0)
-                    return PerformFixedPointShift(resultUnsigned, model.FixedPointShift)
+                if (fixedPointShift != 0)
+                    return PerformFixedPointShift(resultUnsigned, fixedPointShift)
                         .ToString(CultureInfo.InvariantCulture);
                 return resultUnsigned.ToString();
             case WaveDataType.SignedDecimal:
@@ -34,10 +85,10 @@ public static class SignalConverter
 
                 if (input is float or double) return input.ToString() ?? "error";
                 var resultSigned = ConvertToSignedInt(bits);
-                if (model.FixedPointShift != 0)
-                    return PerformFixedPointShift(resultSigned, model.FixedPointShift)
+                if (fixedPointShift != 0)
+                    return PerformFixedPointShift(resultSigned, fixedPointShift)
                         .ToString(CultureInfo.InvariantCulture);
-                return resultSigned.ToString();
+                return FormatWithUnit(resultSigned, (signal as VcdSignalBase)?.Units ?? []);
             case WaveDataType.Hex:
                 return ConvertToHexString(bits);
             case WaveDataType.Ascii:
@@ -45,6 +96,17 @@ public static class SignalConverter
             default:
                 return input.ToString() ?? "error";
         }
+    }
+
+    /// <summary>
+    ///     Uses the largest unit that shows the value without decimal places.
+    /// </summary>
+    private static string FormatWithUnit(BigInteger value, IReadOnlyList<VcdUnit> units)
+    {
+        if (units.Count == 0) return value.ToString();
+
+        var unit = value.IsZero ? units[0] : units.LastOrDefault(x => value % x.Factor == 0) ?? units[0];
+        return $"{value / unit.Factor} {unit.Name}";
     }
 
     private static bool CanConvert(string bits)
@@ -64,10 +126,10 @@ public static class SignalConverter
                 return binary.ToString();
             case float floatValue:
                 return string.Join("",
-                    BitConverter.GetBytes(floatValue).Select(b => Convert.ToString(b, 2).PadLeft(8, '0')));
+                    BitConverter.GetBytes(floatValue).Select(b => System.Convert.ToString(b, 2).PadLeft(8, '0')));
             case double floatValue:
                 return string.Join("",
-                    BitConverter.GetBytes(floatValue).Select(b => Convert.ToString(b, 2).PadLeft(8, '0')));
+                    BitConverter.GetBytes(floatValue).Select(b => System.Convert.ToString(b, 2).PadLeft(8, '0')));
         }
 
         return null;
@@ -88,7 +150,7 @@ public static class SignalConverter
 
             if (CanConvert(chunk))
             {
-                var hexDigit = Convert.ToByte(chunk, 2).ToString("X1");
+                var hexDigit = System.Convert.ToByte(chunk, 2).ToString("X1");
                 result.Append(hexDigit);
             }
             else
@@ -116,7 +178,7 @@ public static class SignalConverter
 
             if (CanConvert(chunk))
             {
-                var byteValue = Convert.ToByte(chunk, 2);
+                var byteValue = System.Convert.ToByte(chunk, 2);
                 result.Append((char)byteValue);
             }
             else

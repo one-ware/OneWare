@@ -105,6 +105,36 @@ public sealed class VcdViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Open_KeepsExpandedRecordsOfTheSavedView()
+    {
+        var first = await OpenAsync("types.ghw");
+        await WaitAsync(() => !first.IsLoading);
+        first.AddSignal(FindSignal(first.Scopes, "rec"));
+        first.WaveFormViewer.ToggleExpanded(first.WaveFormViewer.Signals[0]);
+        Assert.True(await first.SaveAsync());
+
+        var second = await OpenAsync("types.ghw");
+        await WaitAsync(() => !second.IsLoading);
+
+        Assert.Equal(["rec", "valid", "data[6:0]", "cnt"], second.WaveFormViewer.Signals.Select(x => x.DisplayName));
+        Assert.False(second.IsDirty);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("types.ghw")]
+    [InlineData("types.fst")]
+    public async Task Open_FileThatIsStillWritten_IsLoadedWhenItIsComplete(string assetName)
+    {
+        var viewModel = await OpenAsync(assetName, 700);
+        var content = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Assets", assetName));
+        await File.WriteAllBytesAsync(Path.Combine(_directory, assetName), content);
+
+        await WaitAsync(() => !viewModel.IsLoading);
+        Assert.False(viewModel.LoadingFailed);
+        Assert.Equal(200000000, viewModel.WaveFormViewer.Max);
+    }
+
+    [AvaloniaFact]
     public async Task Open_DamagedFile_ShowsValuesBeforeTheDamage()
     {
         var viewModel = await OpenAsync("types.ghw", 5000);
