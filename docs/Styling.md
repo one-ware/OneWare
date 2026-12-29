@@ -239,8 +239,8 @@ Views must leave the space of the caption buttons free and must not assume that 
   draw tick marks. Set `Foreground` (fill) or `Background` (track) to recolor it.
 - `ToggleSwitch`: `small` (compact 32×16 track with `Content` as a label to its right, fits a 24 px toolbar). Applied
   automatically inside `StackPanel.toolbar`. `OnContent` / `OffContent` are not shown in this variant.
-- `ListBox`: `transparent`, `InvisibleSelection`. By default it is an inset field (control background, low border,
-  same corner radius as `TextBox`). Setting `BorderThickness="0"` makes it square for lists that sit edge-to-edge in a panel.
+- `ListBox`: `transparent`, `docked` (below a toolbar inside `inset`, with only a line on top), `InvisibleSelection`.
+  By default it is an inset field (control background, low border, same corner radius as `TextBox`). Setting `BorderThickness="0"` makes it square for lists that sit edge-to-edge in a panel.
   Items are rounded rows with a hover highlight and an accent selection.
 - `SegmentedControl`: `icons` (flat 24 px icon segments for toolbars, accent tint on the selected one like a checked
   icon `ToggleButton`). Without a class it is a bordered control for text segments.

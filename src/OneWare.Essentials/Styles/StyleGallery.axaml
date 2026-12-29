@@ -175,6 +175,14 @@
                     <ListBoxItem Content="Item 2 (selected)" />
                     <ListBoxItem Content="Item 3" />
                 </ListBox>
+                <Border Classes="inset">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Margin="6" Text="Toolbar" />
+                        <ListBox Classes="docked" Height="60" SelectedIndex="0">
+                            <ListBoxItem Content="Docked list" />
+                        </ListBox>
+                    </DockPanel>
+                </Border>
                 <controls:SegmentedControl Classes="icons" SelectedIndex="1" HorizontalAlignment="Left">
                     <controls:SegmentedControlItem>
                         <PathIcon Classes="small" Data="{StaticResource Icon.Edit}" />
