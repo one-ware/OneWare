@@ -75,6 +75,25 @@ public interface IChatService : INotifyPropertyChanged, IAsyncDisposable
     /// should override this.
     /// </remarks>
     Task SendAsync(string prompt, ChatSendMode mode) => SendAsync(prompt);
+
+    /// <summary>
+    /// Writes <paramref name="text"/> into the chat input without sending it, so the user can review, edit and send
+    /// it.
+    /// </summary>
+    /// <param name="text">The text to write.</param>
+    /// <param name="replaceExisting">
+    /// <see langword="true"/> replaces the text already in the input; <see langword="false"/> keeps it and adds
+    /// <paramref name="text"/> below it.
+    /// </param>
+    /// <returns><see langword="false"/> if the service does not support preparing messages.</returns>
+    /// <remarks>
+    /// Implementers raise <see cref="EventReceived"/> with a <see cref="ChatPrepareMessageEvent"/>. On the registered
+    /// service the text goes to the shown chat if it uses this service, otherwise to a new chat. On an instance created
+    /// by <see cref="IChatServiceWithParallelSessions.CreateSession"/> it goes to the chat of that instance.
+    /// The text is ignored while the chat panel is not loaded; show the panel first to make sure it is.
+    /// </remarks>
+    bool PrepareMessage(string text, bool replaceExisting = false) => false;
+
     /// <summary>
     /// Aborts the current request.
     /// </summary>

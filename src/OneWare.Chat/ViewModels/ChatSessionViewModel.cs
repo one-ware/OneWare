@@ -359,6 +359,16 @@ public partial class ChatSessionViewModel : ObservableObject
         }
     } = string.Empty;
 
+    /// <summary>
+    /// Writes text into the input without sending it, either below the text already there or replacing it.
+    /// </summary>
+    internal void PrepareMessage(string text, bool replaceExisting)
+    {
+        CurrentMessage = replaceExisting || string.IsNullOrWhiteSpace(CurrentMessage)
+            ? text
+            : $"{CurrentMessage.TrimEnd()}\n{text}";
+    }
+
     public bool IsBusy
     {
         get;
@@ -1102,6 +1112,13 @@ public partial class ChatSessionViewModel : ObservableObject
     {
         switch (e)
         {
+            case ChatPrepareMessageEvent x:
+            {
+                // The chat panel chooses the chat for the registered service, which may run a chat in the background.
+                if (ReferenceEquals(Service, RegisteredService)) break;
+                Dispatcher.UIThread.Post(() => PrepareMessage(x.Text, x.ReplaceExisting));
+                break;
+            }
             case ChatMessageDeltaEvent x:
             {
                 if (string.IsNullOrWhiteSpace(x.Content)) break;
