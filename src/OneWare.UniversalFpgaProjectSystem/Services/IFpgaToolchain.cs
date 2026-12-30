@@ -15,6 +15,19 @@ public interface IFpgaToolchain
     /// </summary>
     public IEnumerable<PinPropertyDefinition> PinProperties => [];
 
+    /// <summary>
+    /// Whether this toolchain can extract the top-level I/O nodes from an elaborated netlist
+    /// (see <see cref="ExtractNetlistNodesAsync"/>). Enables netlist-based pin planning in the constraint editor.
+    /// </summary>
+    public bool SupportsNetlistNodes => false;
+
+    /// <summary>
+    /// Elaborates/synthesizes the project's design (respecting defines, parameters and generics) and returns the
+    /// I/O nodes of the resulting top-level netlist. Returns <c>null</c> if the netlist could not be created.
+    /// </summary>
+    public Task<IEnumerable<FpgaNode>?> ExtractNetlistNodesAsync(UniversalFpgaProjectRoot project) =>
+        Task.FromResult<IEnumerable<FpgaNode>?>(null);
+
     public void OnProjectCreated(UniversalFpgaProjectRoot project);
 
     public void LoadConnections(UniversalFpgaProjectRoot project, FpgaModel fpga);
